@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../services/api_client.dart';
+import '../../services/laporan_export_service.dart';
+import '../../widgets/tombol_ekspor.dart';
 import 'profil_ubs.dart'; // Sesuaikan jika nama file profil berbeda.
 
 const ubsGreen = Color(0xFF0D735B);
@@ -26,6 +28,7 @@ class KategoriSampah {
   final String kode;
   final Color warna;
   final int hargaPerKg;
+  final double berat;
   int nilai;
 
   KategoriSampah({
@@ -34,6 +37,7 @@ class KategoriSampah {
     required this.warna,
     required this.nilai,
     required this.hargaPerKg,
+    this.berat = 0,
   });
 
   double persentase(int total) => total == 0 ? 0 : nilai / total * 100;
@@ -44,12 +48,14 @@ class SetoranSampah {
   final String berat;
   final int nilai;
   final String kategori;
+  final String status;
 
   SetoranSampah({
     required this.nama,
     required this.berat,
     required this.nilai,
     required this.kategori,
+    this.status = 'sukses',
   });
 }
 
@@ -152,6 +158,7 @@ class _RekapUbsScreenState extends State<RekapUbsScreen> {
                 warna: _warnaDari(m['warna']?.toString()),
                 nilai: nilai,
                 hargaPerKg: berat > 0 ? (nilai / berat).round() : 0,
+                berat: berat,
               );
             }).toList();
           });
@@ -167,12 +174,11 @@ class _RekapUbsScreenState extends State<RekapUbsScreen> {
                 : <String, dynamic>{};
             final warga = t['warga'];
             return SetoranSampah(
-              nama: warga is Map
-                  ? (warga['nama'] ?? '-').toString()
-                  : '-',
+              nama: warga is Map ? (warga['nama'] ?? '-').toString() : '-',
               berat: '${t['total_berat_kg'] ?? 0} Kg',
               nilai: (t['total_nilai'] as num?)?.toInt() ?? 0,
               kategori: pertama['kategori']?.toString() ?? '-',
+              status: t['status']?.toString() ?? 'sukses',
             );
           }).toList();
         });
@@ -290,17 +296,10 @@ class _RekapUbsScreenState extends State<RekapUbsScreen> {
         const SizedBox(height: 18),
         SizedBox(
           width: double.infinity,
-          child: ElevatedButton(
-            onPressed: buatPdf,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: ubsGreen,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 15),
-            ),
-            child: const Text(
-              'Buat PDF',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
+          child: TombolEkspor(
+            color: ubsGreen,
+            onPdf: _cetakPdf,
+            onExcel: _simpanExcel,
           ),
         ),
       ],
@@ -530,12 +529,70 @@ class _RekapUbsScreenState extends State<RekapUbsScreen> {
     );
   }
 
-  void buatPdf() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Fitur PDF perlu dihubungkan ke paket generator PDF.'),
-      ),
+  Future<void> _cetakPdf() async {
+    await LaporanExportService.cetakPdf(
+      judul: 'Rekap Sampah Warga (UBS)',
+      periode: 'Semua data',
+      ringkasan: _ringkasanLaporan(),
+      tabel: _tabelLaporan(),
+      namaFile: 'TRIM_RekapUBS_${DateTime.now().millisecondsSinceEpoch}',
     );
+  }
+
+  Future<void> _simpanExcel() async {
+    await LaporanExportService.simpanExcel(
+      judul: 'Rekap Sampah Warga (UBS)',
+      periode: 'Semua data',
+      ringkasan: _ringkasanLaporan(),
+      tabel: _tabelLaporan(),
+      namaFile: 'TRIM_RekapUBS_${DateTime.now().millisecondsSinceEpoch}',
+    );
+  }
+
+  List<String> _ringkasanLaporan() {
+    final totalNilai = kategori.fold<int>(
+      0,
+      (total, item) => total + item.nilai,
+    );
+    return [
+      'Total nilai sampah: ${formatUbsRupiah(totalNilai)}',
+      'Jumlah kategori: ${kategori.length}',
+      'Jumlah setoran: ${setoran.length}',
+    ];
+  }
+
+  List<LaporanTabel> _tabelLaporan() {
+    return [
+      LaporanTabel(
+        judul: 'Rekap per Kategori',
+        kolom: const ['Kategori', 'Berat (kg)', 'Nilai', 'Harga/kg'],
+        baris: kategori
+            .map(
+              (item) => [
+                item.nama,
+                item.berat.toStringAsFixed(2),
+                formatUbsRupiah(item.nilai),
+                formatUbsRupiah(item.hargaPerKg),
+              ],
+            )
+            .toList(),
+      ),
+      LaporanTabel(
+        judul: 'Riwayat Setoran Warga',
+        kolom: const ['Nama Warga', 'Berat', 'Kategori', 'Nilai', 'Status'],
+        baris: setoran
+            .map(
+              (item) => [
+                item.nama,
+                item.berat,
+                item.kategori,
+                formatUbsRupiah(item.nilai),
+                item.status == 'batal' ? 'Dibatalkan' : 'Sukses',
+              ],
+            )
+            .toList(),
+      ),
+    ];
   }
 
   // ================= WIDGET BERSAMA =================
@@ -580,41 +637,39 @@ class _RekapUbsScreenState extends State<RekapUbsScreen> {
   }
 
   Widget bottomBar() {
-  return BottomNavigationBar(
-    currentIndex: 0,
-    type: BottomNavigationBarType.fixed,
-    backgroundColor: const Color(0xFFF8FCFA),
+    return BottomNavigationBar(
+      currentIndex: 0,
+      type: BottomNavigationBarType.fixed,
+      backgroundColor: const Color(0xFFF8FCFA),
 
-    selectedItemColor: const Color(0xFF0F6E56),
-    unselectedItemColor: Colors.black45,
+      selectedItemColor: const Color(0xFF0F6E56),
+      unselectedItemColor: Colors.black45,
 
-    selectedFontSize: 9.5,
-    unselectedFontSize: 9.5,
+      selectedFontSize: 9.5,
+      unselectedFontSize: 9.5,
 
-    selectedLabelStyle: const TextStyle(
-      fontWeight: FontWeight.w700,
-    ),
+      selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
 
-    elevation: 8,
+      elevation: 8,
 
-    onTap: (index) {
-      if (index == 1) {
-        bukaProfil();
-      }
-    },
+      onTap: (index) {
+        if (index == 1) {
+          bukaProfil();
+        }
+      },
 
-    items: const [
-      BottomNavigationBarItem(
-        icon: Icon(Icons.receipt_long_outlined),
-        activeIcon: Icon(Icons.receipt_long),
-        label: 'Rekap',
-      ),
-      BottomNavigationBarItem(
-        icon: Icon(Icons.person_outline),
-        activeIcon: Icon(Icons.person),
-        label: 'UBS',
-      ),
-    ],
-  );
-}
+      items: const [
+        BottomNavigationBarItem(
+          icon: Icon(Icons.receipt_long_outlined),
+          activeIcon: Icon(Icons.receipt_long),
+          label: 'Rekap',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.person_outline),
+          activeIcon: Icon(Icons.person),
+          label: 'UBS',
+        ),
+      ],
+    );
+  }
 }

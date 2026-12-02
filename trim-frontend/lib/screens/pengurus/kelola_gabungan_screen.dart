@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'katalog_pengurus.dart';
 import 'verifikasi_warga_screen.dart';
 import 'kelola_edukasi_screen.dart';
+import 'kelola_pengumuman_screen.dart';
 import 'kelola_antrian_pengumuman_screen.dart';
 import 'rekap_gabungan_screen.dart';
 import 'profil_pengurus.dart';
@@ -20,7 +21,7 @@ class KelolaGabunganScreen extends StatefulWidget {
 }
 
 class _KelolaGabunganScreenState extends State<KelolaGabunganScreen> {
-  // 0 = Kelola Edukasi, 1 = Kelola Katalog
+  // 0 = Kelola Edukasi, 1 = Kelola Katalog, 2 = Pengumuman
   int _tabIndex = 0;
 
   @override
@@ -40,6 +41,7 @@ class _KelolaGabunganScreenState extends State<KelolaGabunganScreen> {
                   children: const [
                     KelolaEdukasiPengurusScreen(),
                     KatalogPengurusScreen(showBottomBar: false),
+                    KelolaPengumumanScreen(),
                   ],
                 ),
               ),
@@ -106,7 +108,7 @@ class _KelolaGabunganScreenState extends State<KelolaGabunganScreen> {
           const SizedBox(height: 14),
 
           const Text(
-            'Kelola Katalog dan Edukasi',
+            'Kelola Katalog, Edukasi, dan Pengumuman',
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
@@ -117,8 +119,8 @@ class _KelolaGabunganScreenState extends State<KelolaGabunganScreen> {
           const SizedBox(height: 6),
 
           const Text(
-            'Kelola materi edukasi warga dan katalog '
-            'kategori sampah bank sampah.',
+            'Kelola materi edukasi, katalog kategori sampah, dan '
+            'pengumuman untuk warga.',
             style: TextStyle(fontSize: 13, height: 1.4),
           ),
 
@@ -127,9 +129,11 @@ class _KelolaGabunganScreenState extends State<KelolaGabunganScreen> {
           // Tombol pill pengganti tab
           Row(
             children: [
-              Expanded(child: _pillButton('Kelola Edukasi', 0)),
-              const SizedBox(width: 12),
-              Expanded(child: _pillButton('Kelola Katalog', 1)),
+              Expanded(child: _pillButton('Edukasi', 0)),
+              const SizedBox(width: 8),
+              Expanded(child: _pillButton('Katalog', 1)),
+              const SizedBox(width: 8),
+              Expanded(child: _pillButton('Pengumuman', 2)),
             ],
           ),
         ],

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../services/api_client.dart';
+import '../../services/laporan_export_service.dart';
+import '../../widgets/tombol_ekspor.dart';
 import 'beranda_warga_screen.dart';
 import 'profil_warga.dart';
 
@@ -277,7 +279,7 @@ class _DompetPageState extends State<DompetPage> {
     }
 
     if (nominal > _saldoTersedia) {
-      _pesan('Nominal melebihi saldo tersedia.');
+      _pesan('Nominal melebihi saldo tersedia');
       return;
     }
 
@@ -781,25 +783,56 @@ class _DompetPageState extends State<DompetPage> {
     ),
   );
 
-  Widget _tombolPdf() => SizedBox(
-    width: double.infinity,
-    height: 52,
-    child: ElevatedButton(
-      onPressed: () => _pesan(
-        'Fitur Buat PDF rekap setoran $_bulanSetor akan segera tersedia.',
+  Widget _tombolPdf() =>
+      TombolEkspor(color: btnGreen, onPdf: _cetakPdf, onExcel: _simpanExcel);
+
+  Future<void> _cetakPdf() async {
+    await LaporanExportService.cetakPdf(
+      judul: 'Rekap Dompet Warga',
+      periode: _bulanSetor.isEmpty ? 'Semua data' : _bulanSetor,
+      ringkasan: _ringkasanLaporan(),
+      tabel: _tabelLaporan(),
+      namaFile: 'TRIM_Dompet_${DateTime.now().millisecondsSinceEpoch}',
+    );
+  }
+
+  Future<void> _simpanExcel() async {
+    await LaporanExportService.simpanExcel(
+      judul: 'Rekap Dompet Warga',
+      periode: _bulanSetor.isEmpty ? 'Semua data' : _bulanSetor,
+      ringkasan: _ringkasanLaporan(),
+      tabel: _tabelLaporan(),
+      namaFile: 'TRIM_Dompet_${DateTime.now().millisecondsSinceEpoch}',
+    );
+  }
+
+  List<String> _ringkasanLaporan() {
+    return [
+      'Nama: $_nama',
+      'Saldo: Rp ${_angka(_saldo)}',
+      'Saldo tersedia: Rp ${_angka(_saldoTersedia)}',
+      'Bulan: ${_bulanSetor.isEmpty ? 'Semua data' : _bulanSetor}',
+    ];
+  }
+
+  List<LaporanTabel> _tabelLaporan() {
+    return [
+      LaporanTabel(
+        judul: 'Riwayat Setoran',
+        kolom: const ['Keterangan', 'Berat/Tanggal', 'Nilai'],
+        baris: _setoran
+            .map((item) => [item.judul, item.berat, 'Rp ${_angka(item.nilai)}'])
+            .toList(),
       ),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: btnGreen,
-        foregroundColor: Colors.white,
-        elevation: 3,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      LaporanTabel(
+        judul: 'Riwayat Pencairan',
+        kolom: const ['Nominal', 'Tanggal', 'Status'],
+        baris: _pencairan
+            .map((item) => [item.nominal, item.tanggal, item.status])
+            .toList(),
       ),
-      child: const Text(
-        'Buat PDF',
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-      ),
-    ),
-  );
+    ];
+  }
 
   // ====== ITEM PENCAIRAN ======
   Widget _itemPencairan(_Pencairan p) => Container(

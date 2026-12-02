@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../services/api_client.dart';
+import '../../services/laporan_export_service.dart';
+import '../../widgets/tombol_ekspor.dart';
 
 const sampahGreen = Color(0xFF0D735B);
 const sampahMint = Color(0xFF59CBA9);
@@ -29,28 +31,34 @@ class KategoriSampah {
     required this.warna,
     required this.nilai,
     required this.hargaPerKg,
+    this.berat = 0,
   });
 
   final String nama;
   final String kode;
   final Color warna;
   final int hargaPerKg;
+  final double berat;
   int nilai;
 
   double persentase(int total) => total == 0 ? 0 : nilai / total * 100;
 }
 
 class SetoranSampah {
+  final int? id;
   final String nama;
   final String berat;
   final int nilai;
   final String kategori;
+  final String status;
 
   SetoranSampah({
+    this.id,
     required this.nama,
     required this.berat,
     required this.nilai,
     required this.kategori,
+    this.status = 'sukses',
   });
 }
 
@@ -101,6 +109,7 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                 warna: _warnaDari(m['warna']?.toString()),
                 nilai: nilai,
                 hargaPerKg: berat > 0 ? (nilai / berat).round() : 0,
+                berat: berat,
               );
             }).toList();
           });
@@ -116,12 +125,12 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                 : <String, dynamic>{};
             final warga = t['warga'];
             return SetoranSampah(
-              nama: warga is Map
-                  ? (warga['nama'] ?? '-').toString()
-                  : '-',
+              id: (t['id'] as num?)?.toInt(),
+              nama: warga is Map ? (warga['nama'] ?? '-').toString() : '-',
               berat: '${t['total_berat_kg'] ?? 0} Kg',
               nilai: (t['total_nilai'] as num?)?.toInt() ?? 0,
               kategori: pertama['kategori']?.toString() ?? '-',
+              status: t['status']?.toString() ?? 'sukses',
             );
           }).toList();
         });
@@ -159,23 +168,10 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                     const SizedBox(height: 18),
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: buatPdf,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: sampahGreen,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 15),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Text(
-                          'Buat PDF',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                      child: TombolEkspor(
+                        color: sampahGreen,
+                        onPdf: _cetakPdf,
+                        onExcel: _simpanExcel,
                       ),
                     ),
                   ],
@@ -287,7 +283,9 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
               child: SizedBox(
                 height: 19,
                 child: Row(
-                  children: kategori.where((item) => item.nilai > 0).map((item) {
+                  children: kategori.where((item) => item.nilai > 0).map((
+                    item,
+                  ) {
                     return Expanded(
                       flex: item.nilai,
                       child: Tooltip(
@@ -442,10 +440,9 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
   }
 
   Widget kartuSetoran(SetoranSampah item) {
-    final warna = kategori
-        .where((k) => k.nama == item.kategori)
-        .firstOrNull
-        ?.warna ?? sampahGreen;
+    final warna =
+        kategori.where((k) => k.nama == item.kategori).firstOrNull?.warna ??
+        sampahGreen;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -495,19 +492,76 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                 ),
               ),
               const SizedBox(height: 3),
-              const Text(
-                'Lihat rincian',
+              Text(
+                item.status == 'batal' ? 'Dibatalkan' : 'Lihat rincian',
                 style: TextStyle(
                   fontSize: 10,
-                  color: Color(0xFF526F16),
+                  color: item.status == 'batal'
+                      ? Colors.red
+                      : const Color(0xFF526F16),
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ],
           ),
+          if (item.id != null && item.status == 'sukses')
+            IconButton(
+              tooltip: 'Batalkan transaksi',
+              onPressed: () => _batalkanTransaksi(item),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              icon: const Icon(
+                Icons.cancel_outlined,
+                size: 19,
+                color: Colors.red,
+              ),
+            ),
         ],
       ),
     );
+  }
+
+  Future<void> _batalkanTransaksi(SetoranSampah item) async {
+    final id = item.id;
+    if (id == null) return;
+
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Batalkan Transaksi?'),
+        content: Text(
+          'Transaksi ${item.nama} senilai ${rupiahSampah(item.nilai)} akan '
+          'dibatalkan dan saldo warga disesuaikan kembali.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Kembali'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Batalkan'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || yakin != true) return;
+
+    final res = await ApiClient.batalkanTransaksi(id);
+    if (!mounted) return;
+
+    if (!res.isSuccess) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(res.firstError)));
+      return;
+    }
+
+    await _muatRekap();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Transaksi dibatalkan.')));
   }
 
   Widget panel({required Widget child}) {
@@ -526,12 +580,66 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
     );
   }
 
-  void buatPdf() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Fitur PDF perlu dihubungkan ke paket generator PDF.'),
-      ),
+  Future<void> _cetakPdf() async {
+    await LaporanExportService.cetakPdf(
+      judul: 'Rekap Penimbangan Sampah',
+      periode: 'Semua data',
+      ringkasan: _ringkasanLaporan(),
+      tabel: _tabelLaporan(),
+      namaFile: 'TRIM_RekapSampah_${DateTime.now().millisecondsSinceEpoch}',
     );
+  }
+
+  Future<void> _simpanExcel() async {
+    await LaporanExportService.simpanExcel(
+      judul: 'Rekap Penimbangan Sampah',
+      periode: 'Semua data',
+      ringkasan: _ringkasanLaporan(),
+      tabel: _tabelLaporan(),
+      namaFile: 'TRIM_RekapSampah_${DateTime.now().millisecondsSinceEpoch}',
+    );
+  }
+
+  List<String> _ringkasanLaporan() {
+    return [
+      'Total nilai sampah: ${rupiahSampah(totalNilai)}',
+      'Jumlah kategori: ${kategori.length}',
+      'Jumlah transaksi: ${setoran.length}',
+    ];
+  }
+
+  List<LaporanTabel> _tabelLaporan() {
+    return [
+      LaporanTabel(
+        judul: 'Rekap per Kategori',
+        kolom: const ['Kategori', 'Berat (kg)', 'Nilai', 'Harga/kg'],
+        baris: kategori
+            .map(
+              (item) => [
+                item.nama,
+                item.berat.toStringAsFixed(2),
+                rupiahSampah(item.nilai),
+                rupiahSampah(item.hargaPerKg),
+              ],
+            )
+            .toList(),
+      ),
+      LaporanTabel(
+        judul: 'Riwayat Setoran',
+        kolom: const ['Nama Warga', 'Berat', 'Kategori', 'Nilai', 'Status'],
+        baris: setoran
+            .map(
+              (item) => [
+                item.nama,
+                item.berat,
+                item.kategori,
+                rupiahSampah(item.nilai),
+                item.status == 'batal' ? 'Dibatalkan' : 'Sukses',
+              ],
+            )
+            .toList(),
+      ),
+    ];
   }
 
   Widget bottomBar() {

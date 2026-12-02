@@ -29,6 +29,11 @@ class Pengurus extends Model
         return $this->hasMany(Pengumuman::class, 'id_pengurus', 'id_pengurus');
     }
 
+    public function edukasi(): HasMany
+    {
+        return $this->hasMany(Edukasi::class, 'id_pengurus', 'id_pengurus');
+    }
+
     public function jadwalPenimbangan(): HasMany
     {
         return $this->hasMany(JadwalPenimbangan::class, 'id_pengurus', 'id_pengurus');

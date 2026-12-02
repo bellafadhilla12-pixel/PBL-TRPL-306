@@ -1002,9 +1002,43 @@ class _KelolaAntrianPengumumanScreenState
         ] else ...[
           _moneyChip(item['nominal'] ?? '-'),
           const SizedBox(width: 5),
-          _action(
-            item['status'] == 'Selesai' ? 'Selesai' : 'Selesai',
-            () => _selesaikanDana(item),
+          PopupMenuButton<String>(
+            tooltip: 'Tindakan pencairan',
+            padding: EdgeInsets.zero,
+            icon: const Icon(
+              Icons.more_horiz,
+              color: Color(0xFF0F6E56),
+              size: 20,
+            ),
+            onSelected: (value) {
+              if (value == 'setujui') {
+                _selesaikanDana(item);
+              } else if (value == 'tolak') {
+                _tolakDana(item);
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: 'setujui',
+                child: Row(
+                  children: [
+                    Icon(Icons.check_circle_outline, size: 18),
+                    SizedBox(width: 8),
+                    Text('Setujui'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'tolak',
+                child: Row(
+                  children: [
+                    Icon(Icons.cancel_outlined, size: 18, color: Colors.red),
+                    SizedBox(width: 8),
+                    Text('Tolak', style: TextStyle(color: Colors.red)),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ],
@@ -1209,6 +1243,69 @@ class _KelolaAntrianPengumumanScreenState
     }
 
     _message('Status pencairan ${item['nama']} diubah menjadi selesai.');
+  }
+
+  Future<void> _tolakDana(Map<String, String> item) async {
+    final id = int.tryParse(item['pencairan_id'] ?? '');
+    if (id == null) return;
+
+    final catatanController = TextEditingController();
+    final catatan = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tolak Pencairan?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Pengajuan dari ${item['nama']} akan ditolak dan saldo warga '
+              'tidak berubah.',
+              style: const TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: catatanController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Alasan penolakan (opsional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () =>
+                Navigator.pop(dialogContext, catatanController.text.trim()),
+            child: const Text('Tolak'),
+          ),
+        ],
+      ),
+    );
+
+    catatanController.dispose();
+
+    if (!mounted || catatan == null) return;
+
+    final res = await ApiClient.tolakPencairan(
+      id,
+      catatan: catatan.isEmpty ? null : catatan,
+    );
+    if (!mounted) return;
+
+    if (!res.isSuccess) {
+      _message(res.firstError);
+      return;
+    }
+
+    await _muatAntrean();
+    if (!mounted) return;
+    _message('Pencairan ${item['nama']} ditolak.');
   }
 
   void _message(String text) {

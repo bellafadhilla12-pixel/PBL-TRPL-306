@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../services/api_client.dart';
+
 class EdukasiPage extends StatefulWidget {
   const EdukasiPage({super.key});
 
@@ -14,6 +16,30 @@ class _EdukasiPageState extends State<EdukasiPage> {
   static const Color cardColor = Color(0xFFFFFCFC);
 
   String selectedFilter = 'Semua Modul';
+
+  bool _memuatMateri = true;
+  List<Map<String, dynamic>> _materi = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _muatMateri();
+  }
+
+  Future<void> _muatMateri() async {
+    try {
+      final res = await ApiClient.edukasi(status: 'aktif');
+      if (!mounted) return;
+
+      if (res.isSuccess) {
+        setState(() => _materi = res.dataList);
+      }
+    } catch (_) {
+      // Modul statis tetap tampil bila server belum menyala.
+    } finally {
+      if (mounted) setState(() => _memuatMateri = false);
+    }
+  }
 
   bool get showAnorganik =>
       selectedFilter == 'Semua Modul' || selectedFilter == 'Pilah Anorganik';
@@ -33,6 +59,21 @@ class _EdukasiPageState extends State<EdukasiPage> {
             children: [
               _buildBackButton(),
               const SizedBox(height: 18),
+              if (_memuatMateri && _materi.isEmpty) ...[
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                ),
+              ] else if (_materi.isNotEmpty) ...[
+                _buildMateriPengurus(),
+                const SizedBox(height: 18),
+              ],
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Column(
@@ -149,6 +190,178 @@ class _EdukasiPageState extends State<EdukasiPage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildMateriPengurus() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.menu_book_rounded, color: green, size: 20),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Materi dari Pengurus',
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: green,
+                  ),
+                ),
+              ),
+              Text(
+                '${_materi.length} materi',
+                style: const TextStyle(fontSize: 10.5, color: Colors.black45),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ..._materi.take(3).map((item) {
+            final kategori = item['kategori']?.toString() ?? '-';
+            final isOrganik = kategori == 'Organik';
+
+            return InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => _bukaDetailMateri(item),
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 9),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE0DED8)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: isOrganik
+                            ? const Color(0xFFE7F3D8)
+                            : const Color(0xFFDFF2EA),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        isOrganik ? Icons.eco_rounded : Icons.recycling_rounded,
+                        color: green,
+                        size: 21,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item['judul']?.toString() ?? '-',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            item['deskripsi']?.toString() ?? '-',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.black54,
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isOrganik
+                                  ? const Color(0xFFE7F3D8)
+                                  : const Color(0xFFDFF2EA),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              kategori,
+                              style: const TextStyle(
+                                color: green,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right,
+                      color: Colors.black26,
+                      size: 18,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  void _bukaDetailMateri(Map<String, dynamic> item) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          item['judul']?.toString() ?? 'Materi Edukasi',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDFF2EA),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  item['kategori']?.toString() ?? '-',
+                  style: const TextStyle(
+                    color: green,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                item['deskripsi']?.toString() ?? '-',
+                style: const TextStyle(height: 1.6),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
     );
   }
 
