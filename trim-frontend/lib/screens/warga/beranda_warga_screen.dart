@@ -5,6 +5,7 @@ import 'dompet_warga.dart' show DompetPage;
 import 'antrean_timbang_screen.dart';
 import 'edukasi_warga_screen.dart';
 import 'katalog_hargasampah.dart';
+import 'pengumuman_warga_screen.dart';
 import '../../services/announcement_store.dart';
 import '../../services/api_client.dart';
 
@@ -24,11 +25,16 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
     super.initState();
     AnnouncementStore.load();
     _muatAntrean();
+    _muatPengumumanTeks();
   }
 
   String? nomorAntreanAktif;
   String? tanggalAntreanAktif;
   String? waktuAntreanAktif;
+  int? idAntreanAktif;
+
+  List<Map<String, dynamic>> _pengumumanTeks = [];
+  bool _memuatPengumumanTeks = false;
 
   int _selectedNavIndex = 0;
 
@@ -57,7 +63,9 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
             final jadwalTimbangan = announcements['timbangan'];
             final pengumumanPencairan = announcements['pencairan'];
             final adaPengumuman =
-                jadwalTimbangan != null || pengumumanPencairan != null;
+                jadwalTimbangan != null ||
+                pengumumanPencairan != null ||
+                _pengumumanTeks.isNotEmpty;
 
             return SingleChildScrollView(
               physics: const ClampingScrollPhysics(),
@@ -71,6 +79,10 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
                   if (pengumumanPencairan != null) ...[
                     const SizedBox(height: 14),
                     _buildPengumumanPencairan(pengumumanPencairan),
+                  ],
+                  if (_pengumumanTeks.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    _buildPengumumanTeksCard(),
                   ],
                   if (punyaTiketAntrianAktif) ...[
                     const SizedBox(height: 14),
@@ -122,6 +134,7 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
           nomorAntreanAktif = null;
           tanggalAntreanAktif = null;
           waktuAntreanAktif = null;
+          idAntreanAktif = null;
         });
         return;
       }
@@ -131,6 +144,7 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
       setState(() {
         punyaTiketAntrianAktif = true;
         nomorAntreanAktif = antrean['kode']?.toString() ?? '-';
+        idAntreanAktif = (antrean['id'] as num?)?.toInt();
         tanggalAntreanAktif = _formatTanggalAntrean(
           antrean['tanggal']?.toString(),
         );
@@ -140,6 +154,218 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
     } catch (_) {
       // Beranda tetap tampil bila server belum menyala.
     }
+  }
+
+  Future<void> _muatPengumumanTeks() async {
+    if (_memuatPengumumanTeks) return;
+    _memuatPengumumanTeks = true;
+
+    try {
+      final res = await ApiClient.pengumumanTeks(status: 'aktif');
+      if (!mounted) return;
+
+      if (res.isSuccess) {
+        setState(() => _pengumumanTeks = res.dataList.take(3).toList());
+      }
+    } catch (_) {
+      // Pengumuman tidak wajib tampil saat server offline.
+    } finally {
+      _memuatPengumumanTeks = false;
+    }
+  }
+
+  Widget _buildPengumumanTeksCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFDCE8E3)),
+        boxShadow: const [
+          BoxShadow(color: Colors.black12, blurRadius: 6, offset: Offset(0, 3)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.campaign_outlined, color: darkGreen, size: 21),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Pengumuman Warga',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: darkGreen,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const PengumumanWargaScreen(),
+                    ),
+                  );
+                },
+                child: const Text('Lihat semua'),
+              ),
+            ],
+          ),
+          ..._pengumumanTeks.take(2).map((item) {
+            final judul = item['judul']?.toString() ?? 'Pengumuman';
+            final deskripsi = item['deskripsi']?.toString() ?? '-';
+            final tanggal = _formatTanggalAntrean(item['tanggal']?.toString());
+
+            return InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => _bukaDetailPengumuman(item),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.only(top: 6),
+                      decoration: const BoxDecoration(
+                        color: mint,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            judul,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            deskripsi,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.black54,
+                              height: 1.35,
+                            ),
+                          ),
+                          if (tanggal != '-') ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              tanggal,
+                              style: const TextStyle(
+                                fontSize: 9.5,
+                                color: Colors.black38,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right,
+                      color: Colors.black26,
+                      size: 18,
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  void _bukaDetailPengumuman(Map<String, dynamic> item) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          item['judul']?.toString() ?? 'Pengumuman',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _formatTanggalAntrean(item['tanggal']?.toString()),
+                style: const TextStyle(fontSize: 11, color: Colors.black45),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                item['deskripsi']?.toString() ?? '-',
+                style: const TextStyle(height: 1.55),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _batalkanAntreanBeranda() async {
+    final id = idAntreanAktif;
+    if (id == null) return;
+
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Batalkan Antrean?'),
+        content: const Text(
+          'Tiket antrean akan dibatalkan dan kuota slot kembali tersedia.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Kembali'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Batalkan'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || yakin != true) return;
+
+    final res = await ApiClient.batalkanAntrean(id);
+    if (!mounted) return;
+
+    if (!res.isSuccess) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(res.firstError)));
+      return;
+    }
+
+    await _muatAntrean();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Antrean dibatalkan.')));
   }
 
   String _formatTanggalAntrean(String? iso) {
@@ -495,10 +721,7 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
             _formatTanggalPengumuman(pengumuman.tanggal),
           ),
           const SizedBox(height: 3),
-          _iconTextRow(
-            Icons.access_time,
-            pengumuman.waktuLabel,
-          ),
+          _iconTextRow(Icons.access_time, pengumuman.waktuLabel),
           const SizedBox(height: 14),
           Container(
             width: double.infinity,
@@ -522,8 +745,10 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
                   borderRadius: BorderRadius.circular(10),
                   child: LinearProgressIndicator(
                     value: pengumuman.kuota > 0
-                        ? (pengumuman.terdaftar / pengumuman.kuota)
-                            .clamp(0.0, 1.0)
+                        ? (pengumuman.terdaftar / pengumuman.kuota).clamp(
+                            0.0,
+                            1.0,
+                          )
                         : 0,
                     minHeight: 8,
                     backgroundColor: const Color(0xFFE5E2D8),
@@ -588,39 +813,64 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
         color: const Color(0xFFFAC775),
         borderRadius: BorderRadius.circular(18),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Tiket Antrian Aktif',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                ),
-                const Text(
-                  'Nomor Urut Pagi',
-                  style: TextStyle(fontSize: 11, color: Colors.black54),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '#${nomorAntreanAktif ?? '-'}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 22,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Row(
             children: [
-              _pillChip(tanggalAntreanAktif ?? '-'),
-              const SizedBox(height: 6),
-              _pillChip(waktuAntreanAktif ?? '-'),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Tiket Antrian Aktif',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const Text(
+                      'Nomor Urut Pagi',
+                      style: TextStyle(fontSize: 11, color: Colors.black54),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '#${nomorAntreanAktif ?? '-'}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 22,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _pillChip(tanggalAntreanAktif ?? '-'),
+                  const SizedBox(height: 6),
+                  _pillChip(waktuAntreanAktif ?? '-'),
+                ],
+              ),
             ],
           ),
+          if (idAntreanAktif != null) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _batalkanAntreanBeranda,
+                icon: const Icon(Icons.cancel_outlined, size: 17),
+                label: const Text('Batalkan Antrean'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF8B1E1E),
+                  backgroundColor: Colors.white.withValues(alpha: 0.5),
+                  side: const BorderSide(color: Color(0xFF8B1E1E)),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

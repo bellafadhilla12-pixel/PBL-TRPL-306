@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../services/api_client.dart';
+
 class KelolaEdukasiPengurusScreen extends StatefulWidget {
   const KelolaEdukasiPengurusScreen({super.key});
 
@@ -16,36 +18,59 @@ class _KelolaEdukasiPengurusScreenState
   static const Color _border = Color(0xFFE1E5DD);
 
   String _filter = 'Semua';
+  bool _memuat = true;
+  String? _error;
 
-  final List<Map<String, dynamic>> _edukasi = [
-    {
-      'judul': 'Pilah Sampah dari Rumah',
-      'kategori': 'Anorganik',
-      'deskripsi': 'Kenali cara memisahkan sampah organik dan anorganik sebelum disetorkan.',
-      'icon': Icons.delete_sweep_rounded,
-    },
-    {
-      'judul': 'Manfaat Bank Sampah',
-      'kategori': 'Anorganik',
-      'deskripsi':
-          'Pelajari manfaat menabung sampah dan menjaga lingkungan sekitar.',
-      'icon': Icons.account_balance_wallet_rounded,
-    },
-    {
-      'judul': 'Daur Ulang Plastik',
-      'kategori': 'Anorganik',
-      'deskripsi':
-          'Ketahui jenis plastik yang dapat dikumpulkan dan didaur ulang.',
-      'icon': Icons.recycling_rounded,
-    },
-    {
-      'judul': 'Membuat Kompos di Rumah',
-      'kategori': 'Organik',
-      'deskripsi':
-          'Pelajari cara mengolah sisa makanan dan daun menjadi pupuk kompos.',
-      'icon': Icons.eco_rounded,
-    },
-  ];
+  List<Map<String, dynamic>> _edukasi = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _muatEdukasi();
+  }
+
+  Future<void> _muatEdukasi() async {
+    setState(() {
+      _memuat = true;
+      _error = null;
+    });
+
+    try {
+      final res = await ApiClient.edukasi();
+      if (!mounted) return;
+
+      if (!res.isSuccess) {
+        setState(() => _error = res.firstError);
+        return;
+      }
+
+      setState(() {
+        _edukasi = res.dataList.map(_dariJson).toList();
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Tidak bisa terhubung ke server.');
+      }
+    } finally {
+      if (mounted) setState(() => _memuat = false);
+    }
+  }
+
+  Map<String, dynamic> _dariJson(Map<String, dynamic> item) {
+    final kategori = item['kategori']?.toString() ?? 'Anorganik';
+    return {
+      'id': (item['id'] as num?)?.toInt(),
+      'judul': item['judul']?.toString() ?? '-',
+      'kategori': kategori,
+      'deskripsi': item['deskripsi']?.toString() ?? '-',
+      'status': item['status']?.toString() ?? 'aktif',
+      'icon': _iconKategori(kategori),
+    };
+  }
+
+  IconData _iconKategori(String kategori) {
+    return kategori == 'Organik' ? Icons.eco_rounded : Icons.recycling_rounded;
+  }
 
   List<Map<String, dynamic>> get _filteredEdukasi {
     if (_filter == 'Semua') return _edukasi;
@@ -102,7 +127,14 @@ class _KelolaEdukasiPengurusScreenState
           _filterButtons(),
           const SizedBox(height: 14),
 
-          if (_filteredEdukasi.isEmpty)
+          if (_memuat && _edukasi.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(28),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_error != null && _edukasi.isEmpty)
+            _errorState()
+          else if (_filteredEdukasi.isEmpty)
             _emptyState()
           else
             ..._filteredEdukasi.map(_edukasiCard),
@@ -397,6 +429,30 @@ class _KelolaEdukasiPengurusScreenState
     );
   }
 
+  Widget _errorState() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.cloud_off, size: 40, color: Colors.black26),
+          const SizedBox(height: 10),
+          Text(_error ?? 'Terjadi kesalahan.', textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: _muatEdukasi,
+            style: FilledButton.styleFrom(backgroundColor: _green),
+            child: const Text('Coba lagi'),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ==================== TAMBAH EDUKASI ====================
 
   Future<void> _tambahEdukasi() async {
@@ -404,11 +460,22 @@ class _KelolaEdukasiPengurusScreenState
 
     if (!mounted || hasil == null) return;
 
-    setState(() {
-      _edukasi.add(hasil);
+    final res = await ApiClient.buatEdukasi({
+      'judul': hasil['judul'],
+      'kategori': hasil['kategori'],
+      'deskripsi': hasil['deskripsi'],
+      'status': 'aktif',
     });
 
-    _pesan('Materi edukasi berhasil ditambahkan.');
+    if (!mounted) return;
+
+    if (!res.isSuccess) {
+      _pesan(res.firstError);
+      return;
+    }
+
+    await _muatEdukasi();
+    if (mounted) _pesan('Materi edukasi berhasil ditambahkan.');
   }
 
   // ==================== EDIT EDUKASI ====================
@@ -418,13 +485,24 @@ class _KelolaEdukasiPengurusScreenState
 
     if (!mounted || hasil == null) return;
 
-    setState(() {
-      item['judul'] = hasil['judul'];
-      item['kategori'] = hasil['kategori'];
-      item['deskripsi'] = hasil['deskripsi'];
+    final id = (item['id'] as num?)?.toInt();
+    if (id == null) return;
+
+    final res = await ApiClient.ubahEdukasi(id, {
+      'judul': hasil['judul'],
+      'kategori': hasil['kategori'],
+      'deskripsi': hasil['deskripsi'],
     });
 
-    _pesan('Materi edukasi berhasil diperbarui.');
+    if (!mounted) return;
+
+    if (!res.isSuccess) {
+      _pesan(res.firstError);
+      return;
+    }
+
+    await _muatEdukasi();
+    if (mounted) _pesan('Materi edukasi berhasil diperbarui.');
   }
 
   // ==================== FORM TAMBAH / EDIT ====================
@@ -714,11 +792,19 @@ class _KelolaEdukasiPengurusScreenState
 
     if (!mounted || konfirmasi != true) return;
 
-    setState(() {
-      _edukasi.remove(item);
-    });
+    final id = (item['id'] as num?)?.toInt();
+    if (id == null) return;
 
-    _pesan('Materi edukasi berhasil dihapus.');
+    final res = await ApiClient.hapusEdukasi(id);
+    if (!mounted) return;
+
+    if (!res.isSuccess) {
+      _pesan(res.firstError);
+      return;
+    }
+
+    await _muatEdukasi();
+    if (mounted) _pesan('Materi edukasi berhasil dihapus.');
   }
 
   // ==================== NOTIFIKASI ====================

@@ -3,8 +3,10 @@
 use App\Http\Controllers\Api\AntreanController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DompetController;
+use App\Http\Controllers\Api\EdukasiController;
 use App\Http\Controllers\Api\JadwalController;
 use App\Http\Controllers\Api\KatalogController;
+use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\PengumumanController;
 use App\Http\Controllers\Api\RekapController;
 use App\Http\Controllers\Api\TransaksiController;
@@ -30,10 +32,13 @@ Route::get('/health', fn () => response()->json([
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/warga/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+Route::post('/password/forgot', [PasswordResetController::class, 'forgot'])->middleware('throttle:5,1');
+Route::post('/password/reset', [PasswordResetController::class, 'reset'])->middleware('throttle:10,1');
 
 Route::get('/jadwal', [JadwalController::class, 'index']);
 Route::get('/jadwal/{id}/slot', [JadwalController::class, 'slot']);
 Route::get('/pengumuman', [PengumumanController::class, 'index']);
+Route::get('/edukasi', [EdukasiController::class, 'index']);
 Route::get('/katalog', [KatalogController::class, 'index']);
 Route::get('/kategori', [KatalogController::class, 'kategori']);
 
@@ -67,6 +72,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/pengumuman', [PengumumanController::class, 'store']);
         Route::patch('/pengumuman/{pengumuman}', [PengumumanController::class, 'update']);
         Route::delete('/pengumuman/{pengumuman}', [PengumumanController::class, 'destroy']);
+
+        Route::post('/edukasi', [EdukasiController::class, 'store']);
+        Route::patch('/edukasi/{edukasi}', [EdukasiController::class, 'update']);
+        Route::delete('/edukasi/{edukasi}', [EdukasiController::class, 'destroy']);
 
         Route::post('/jadwal', [JadwalController::class, 'store']);
         Route::patch('/jadwal/{jenis}/{id}', [JadwalController::class, 'update']);

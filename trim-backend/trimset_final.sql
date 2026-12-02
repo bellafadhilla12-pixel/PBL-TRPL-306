@@ -662,6 +662,38 @@ INSERT INTO `pengumuman` VALUES (1,1,'Pengingat Pilah Sampah','Pastikan sampah d
 UNLOCK TABLES;
 
 --
+-- Table structure for table `edukasi`
+--
+
+DROP TABLE IF EXISTS `edukasi`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `edukasi` (
+  `id_edukasi` int NOT NULL AUTO_INCREMENT,
+  `id_pengurus` int NOT NULL,
+  `judul` varchar(255) NOT NULL,
+  `kategori` enum('Organik','Anorganik') NOT NULL,
+  `deskripsi` text NOT NULL,
+  `status` enum('aktif','nonaktif') DEFAULT 'aktif',
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id_edukasi`),
+  KEY `edukasi_id_pengurus_foreign` (`id_pengurus`),
+  CONSTRAINT `edukasi_id_pengurus_foreign` FOREIGN KEY (`id_pengurus`) REFERENCES `pengurus` (`id_pengurus`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `edukasi`
+--
+
+LOCK TABLES `edukasi` WRITE;
+/*!40000 ALTER TABLE `edukasi` DISABLE KEYS */;
+INSERT INTO `edukasi` VALUES (1,1,'Memilah Sampah Anorganik','Anorganik','Pisahkan plastik, logam, kertas, dan kaca dari sampah rumah tangga. Bersihkan kemasan sebelum disetor agar nilai jualnya lebih tinggi.','aktif','2026-10-28 00:00:00','2026-10-28 00:00:00'),(2,1,'Mengubah Sampah Organik Menjadi Kompos','Organik','Sisa sayur, buah, dan daun kering dapat diolah menjadi kompos. Campur bahan hijau dan cokelat, jaga kelembapan, dan balik tumpukan secara berkala.','aktif','2026-10-28 00:00:00','2026-10-28 00:00:00'),(3,1,'Mengenal Kode Plastik','Anorganik','Kode angka pada kemasan plastik menunjukkan jenis bahannya. Pisahkan PET, HDPE, dan PP agar proses daur ulang berjalan lebih mudah.','aktif','2026-10-28 00:00:00','2026-10-28 00:00:00');
+/*!40000 ALTER TABLE `edukasi` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `pengurus`
 --
 
@@ -1315,8 +1347,8 @@ GRANT ALL PRIVILEGES ON trimset.* TO 'trim_admin'@'localhost';
 -- Hanya DML yang benar-benar dipakai. Tidak ada DDL, FILE, PROCESS,
 -- SUPER, CREATE USER, atau akses ke database lain.
 -- ---------------------------------------------------------------------
--- users: register (INSERT) + login/read (SELECT). Tidak ada update user.
-GRANT SELECT, INSERT ON trimset.users TO 'trim_app'@'localhost';
+-- users: register (INSERT) + login/read (SELECT) + reset password (UPDATE).
+GRANT SELECT, INSERT, UPDATE ON trimset.users TO 'trim_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE ON trimset.warga TO 'trim_app'@'localhost';
 -- Profil pengurus/UBS hanya dibaca aplikasi; dibuat oleh admin/seeder.
 GRANT SELECT ON trimset.pengurus TO 'trim_app'@'localhost';
@@ -1324,6 +1356,7 @@ GRANT SELECT ON trimset.ubs TO 'trim_app'@'localhost';
 GRANT SELECT ON trimset.saldo TO 'trim_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE ON trimset.kategori_sampah TO 'trim_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE ON trimset.pengumuman TO 'trim_app'@'localhost';
+GRANT SELECT, INSERT, UPDATE ON trimset.edukasi TO 'trim_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE ON trimset.jadwal_penimbangan TO 'trim_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE ON trimset.jadwal_pencairan TO 'trim_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE ON trimset.antrian TO 'trim_app'@'localhost';
@@ -1334,8 +1367,9 @@ GRANT SELECT, INSERT, UPDATE ON trimset.pencairan TO 'trim_app'@'localhost';
 -- Token Sanctum: perlu INSERT (login), UPDATE (last_used_at), DELETE (logout).
 GRANT SELECT, INSERT, UPDATE, DELETE ON trimset.personal_access_tokens TO 'trim_app'@'localhost';
 
--- Tidak ada grant ke migrations/password_reset_tokens: aplikasi tidak
--- memakainya. Migrasi/seed dijalankan sebagai trim_admin.
+-- Token reset password: perlu SELECT (validasi), INSERT (buat kode),
+-- UPDATE (tandai terpakai), DELETE (bersihkan token lama).
+GRANT SELECT, INSERT, UPDATE, DELETE ON trimset.password_reset_tokens TO 'trim_app'@'localhost';
 
 -- Audit trail: aplikasi hanya boleh menulis, tidak membaca/mengubah/menghapus.
 GRANT INSERT ON trimset.audit_log TO 'trim_app'@'localhost';

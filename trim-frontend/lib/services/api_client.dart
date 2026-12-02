@@ -134,6 +134,23 @@ class ApiClient {
   static Future<ApiResponse> me() => get('/me');
   static Future<ApiResponse> logout() => post('/logout');
 
+  static Future<ApiResponse> lupaSandi(String username) {
+    return post('/password/forgot', {'username': username});
+  }
+
+  static Future<ApiResponse> resetSandi({
+    required String username,
+    required String code,
+    required String password,
+  }) {
+    return post('/password/reset', {
+      'username': username,
+      'code': code,
+      'password': password,
+      'password_confirmation': password,
+    });
+  }
+
   // -------------------------------------------------------------------
   // Jadwal, pengumuman & antrean
   // -------------------------------------------------------------------
@@ -150,6 +167,23 @@ class ApiClient {
     bool upcoming = false,
   }) {
     return jadwal(jenis: jenis, upcoming: upcoming);
+  }
+
+  /// Pengumuman teks bebas dari pengurus (bukan jadwal kegiatan).
+  static Future<ApiResponse> pengumumanTeks({String? status}) {
+    return get('/pengumuman${status == null ? '' : '?status=$status'}');
+  }
+
+  static Future<ApiResponse> buatPengumuman(Map<String, dynamic> data) {
+    return post('/pengumuman', data);
+  }
+
+  static Future<ApiResponse> ubahPengumuman(int id, Map<String, dynamic> data) {
+    return patch('/pengumuman/$id', data);
+  }
+
+  static Future<ApiResponse> hapusPengumuman(int id) {
+    return delete('/pengumuman/$id');
   }
 
   static Future<ApiResponse> slots(int jadwalId) {
@@ -181,6 +215,28 @@ class ApiClient {
   static Future<ApiResponse> kategori() => get('/kategori');
 
   // -------------------------------------------------------------------
+  // Edukasi
+  // -------------------------------------------------------------------
+  static Future<ApiResponse> edukasi({String? status, String? kategori}) {
+    final params = <String>[];
+    if (status != null) params.add('status=$status');
+    if (kategori != null) params.add('kategori=$kategori');
+    return get('/edukasi${params.isEmpty ? '' : '?${params.join('&')}'}');
+  }
+
+  static Future<ApiResponse> buatEdukasi(Map<String, dynamic> data) {
+    return post('/edukasi', data);
+  }
+
+  static Future<ApiResponse> ubahEdukasi(int id, Map<String, dynamic> data) {
+    return patch('/edukasi/$id', data);
+  }
+
+  static Future<ApiResponse> hapusEdukasi(int id) {
+    return delete('/edukasi/$id');
+  }
+
+  // -------------------------------------------------------------------
   // Transaksi & dompet
   // -------------------------------------------------------------------
   static Future<ApiResponse> transaksi({String? dari, String? sampai}) {
@@ -192,8 +248,16 @@ class ApiClient {
 
   static Future<ApiResponse> dompet() => get('/dompet');
 
+  static Future<ApiResponse> batalkanTransaksi(int id) {
+    return patch('/transaksi/$id/batal');
+  }
+
   static Future<ApiResponse> pencairan({String? status}) {
     return get('/pencairan${status == null ? '' : '?status=$status'}');
+  }
+
+  static Future<ApiResponse> tolakPencairan(int id, {String? catatan}) {
+    return patch('/pencairan/$id/tolak', {'catatan': ?catatan});
   }
 
   static Future<ApiResponse> ajukanPencairan({

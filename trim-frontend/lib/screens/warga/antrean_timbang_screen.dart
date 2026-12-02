@@ -27,6 +27,8 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
 
   String? nomorAntrean;
 
+  int? idAntrean;
+
   String selectedDate = '';
 
   final Set<String> selectedWaste = <String>{};
@@ -86,19 +88,22 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
         setState(() {
           sudahAmbilAntrean = true;
           nomorAntrean = tiket['kode']?.toString() ?? '-';
+          idAntrean = (tiket['id'] as num?)?.toInt();
           selectedTime =
               '${tiket['slot_mulai'] ?? sesi.mulai} - '
               '${tiket['slot_selesai'] ?? sesi.selesai} WIB';
           selectedDate = _formatDate(sesi.tanggal);
         });
       } else {
-        setState(() => sudahAmbilAntrean = false);
+        setState(() {
+          sudahAmbilAntrean = false;
+          idAntrean = null;
+        });
       }
     }
 
     if (mounted) setState(() => _memuatSlot = false);
   }
-
 
   final List<String> wasteTypes = [
     'Plastik & Botol',
@@ -116,7 +121,8 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
 
     return [
       {
-        'time': '${sesi.mulai.replaceAll(' WIB', '')} - '
+        'time':
+            '${sesi.mulai.replaceAll(' WIB', '')} - '
             '${sesi.selesai.replaceAll(' WIB', '')} WIB',
         'registered': sesi.terdaftar,
         'quota': sesi.kuota,
@@ -248,11 +254,11 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
                           ? _slots
                           : _buildTimeSlots(sesiTimbangan))
                       .map(
-                    (slot) => Padding(
-                      padding: const EdgeInsets.only(bottom: 9),
-                      child: _buildTimeSlot(slot),
-                    ),
-                  ),
+                        (slot) => Padding(
+                          padding: const EdgeInsets.only(bottom: 9),
+                          child: _buildTimeSlot(slot),
+                        ),
+                      ),
 
                   const SizedBox(height: 14),
                   _buildSectionTitle(
@@ -583,68 +589,143 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
         ],
       ),
 
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-
-              children: [
-                const Text(
-                  'Tiket Antrian Aktif',
-
-                  style: TextStyle(
-                    fontSize: 14,
-
-                    fontWeight: FontWeight.bold,
-
-                    color: Color(0xFF805A1C),
-                  ),
-                ),
-
-                const SizedBox(height: 4),
-
-                const Text(
-                  'Nomor Urut Pagi',
-
-                  style: TextStyle(fontSize: 11, color: Color(0xFF8D6A2E)),
-                ),
-
-                const SizedBox(height: 5),
-
-                Text(
-                  '#${nomorAntrean ?? '-'}',
-
-                  style: const TextStyle(
-                    fontSize: 22,
-
-                    fontWeight: FontWeight.bold,
-
-                    color: Color(0xFF6B4A16),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(width: 12),
-
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
 
             children: [
-              _buildTicketChip(sessionDate),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
 
-              const SizedBox(height: 6),
+                  children: [
+                    const Text(
+                      'Tiket Antrian Aktif',
 
-              _buildTicketChip(selectedTime ?? '-'),
+                      style: TextStyle(
+                        fontSize: 14,
+
+                        fontWeight: FontWeight.bold,
+
+                        color: Color(0xFF805A1C),
+                      ),
+                    ),
+
+                    const SizedBox(height: 4),
+
+                    const Text(
+                      'Nomor Urut Pagi',
+
+                      style: TextStyle(fontSize: 11, color: Color(0xFF8D6A2E)),
+                    ),
+
+                    const SizedBox(height: 5),
+
+                    Text(
+                      '#${nomorAntrean ?? '-'}',
+
+                      style: const TextStyle(
+                        fontSize: 22,
+
+                        fontWeight: FontWeight.bold,
+
+                        color: Color(0xFF6B4A16),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(width: 12),
+
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+
+                children: [
+                  _buildTicketChip(sessionDate),
+
+                  const SizedBox(height: 6),
+
+                  _buildTicketChip(selectedTime ?? '-'),
+                ],
+              ),
             ],
+          ),
+          if (idAntrean != null) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _batalkanAntrean,
+                icon: const Icon(Icons.cancel_outlined, size: 18),
+                label: const Text('Batalkan Antrean'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF8B1E1E),
+                  backgroundColor: Colors.white.withValues(alpha: 0.55),
+                  side: const BorderSide(color: Color(0xFF8B1E1E)),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _batalkanAntrean() async {
+    final id = idAntrean;
+    if (id == null) {
+      _pesanAntrean('Antrean aktif tidak ditemukan.');
+      return;
+    }
+
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Batalkan Antrean?'),
+        content: const Text(
+          'Tiket antrean akan dibatalkan dan kuota slot kembali tersedia.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Kembali'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Batalkan'),
           ),
         ],
       ),
     );
+
+    if (!mounted || yakin != true) return;
+
+    final res = await ApiClient.batalkanAntrean(id);
+    if (!mounted) return;
+
+    if (!res.isSuccess) {
+      _pesanAntrean(res.firstError);
+      return;
+    }
+
+    setState(() {
+      sudahAmbilAntrean = false;
+      nomorAntrean = null;
+      idAntrean = null;
+    });
+
+    await _muatSlot();
+    if (mounted) _pesanAntrean('Antrean berhasil dibatalkan.');
+  }
+
+  void _pesanAntrean(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Widget _buildTicketChip(String text) {
@@ -1099,15 +1180,15 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
       if (!mounted) return;
 
       if (!res.isSuccess) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(res.firstError)),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(res.firstError)));
         return;
       }
 
       setState(() {
         sudahAmbilAntrean = true;
         nomorAntrean = res.data?['kode']?.toString() ?? '-';
+        idAntrean = (res.data?['id'] as num?)?.toInt();
       });
 
       await _muatSlot();
@@ -1119,7 +1200,9 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Gagal membuat antrean. Cek koneksi server.')),
+        const SnackBar(
+          content: Text('Gagal membuat antrean. Cek koneksi server.'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _mengirimAntrean = false);

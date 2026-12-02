@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../services/api_client.dart';
 import '../pengurus/verifikasi_warga_screen.dart';
 import '../ubs/profil_ubs.dart';
+import 'lupa_sandi_screen.dart';
 import 'registrasi_warga_screen.dart';
 import 'whatsapp_gate_page.dart';
 
@@ -59,9 +60,7 @@ class _LoginScreenWargaState extends State<LoginScreenWarga> {
         case 'pengurus':
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(
-              builder: (_) => const VerifikasiWargaScreen(),
-            ),
+            MaterialPageRoute(builder: (_) => const VerifikasiWargaScreen()),
           );
         case 'ubs':
           Navigator.pushReplacement(
@@ -113,10 +112,7 @@ class _LoginScreenWargaState extends State<LoginScreenWarga> {
         child: SafeArea(
           child: SingleChildScrollView(
             physics: const ClampingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 24,
-              vertical: 16,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -203,14 +199,19 @@ class _LoginScreenWargaState extends State<LoginScreenWarga> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Fitur lupa kata sandi akan dihubungkan ke API.',
-                          ),
+                    onPressed: () async {
+                      final berhasil = await Navigator.push<bool>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const LupaSandiScreen(),
                         ),
                       );
+                      if (!mounted) return;
+                      if (berhasil == true) {
+                        _showMessage(
+                          'Kata sandi berhasil diperbarui. Silakan login kembali.',
+                        );
+                      }
                     },
                     child: const Text(
                       'Lupa kata sandi?',

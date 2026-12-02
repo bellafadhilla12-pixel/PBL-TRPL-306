@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../services/api_client.dart';
+import '../../services/laporan_export_service.dart';
+import '../../widgets/tombol_ekspor.dart';
 
 const kasGreen = Color(0xFF0D735B);
 const kasMint = Color(0xFF59CBA9);
@@ -41,10 +43,7 @@ class TransaksiKas {
 class RekapKasPage extends StatefulWidget {
   final bool showBottomBar;
 
-  const RekapKasPage({
-    super.key,
-    this.showBottomBar = true,
-  });
+  const RekapKasPage({super.key, this.showBottomBar = true});
 
   @override
   State<RekapKasPage> createState() => _RekapKasPageState();
@@ -92,10 +91,9 @@ class _RekapKasPageState extends State<RekapKasPage> {
           waktu: waktu == null
               ? '-'
               : '${waktu.hour.toString().padLeft(2, '0')}:'
-                  '${waktu.minute.toString().padLeft(2, '0')}',
+                    '${waktu.minute.toString().padLeft(2, '0')}',
           nominal: (p['nominal'] as num?)?.toInt() ?? 0,
-          disetujui: ['disetujui', 'selesai']
-              .contains(p['status']?.toString()),
+          disetujui: ['disetujui', 'selesai'].contains(p['status']?.toString()),
         );
       }).toList();
 
@@ -109,8 +107,19 @@ class _RekapKasPageState extends State<RekapKasPage> {
 
   String _namaBulan(int? bulan) {
     const nama = [
-      '', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+      '',
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
     ];
     if (bulan == null || bulan < 1 || bulan > 12) return '-';
     return nama[bulan];
@@ -119,16 +128,12 @@ class _RekapKasPageState extends State<RekapKasPage> {
   List<TransaksiKas> get transaksiDisetujui {
     return transaksi.where((item) {
       return item.disetujui &&
-          (bulanDipilih == 'Semua Bulan' ||
-              item.bulan == bulanDipilih);
+          (bulanDipilih == 'Semua Bulan' || item.bulan == bulanDipilih);
     }).toList();
   }
 
   int get totalPencairan {
-    return transaksiDisetujui.fold(
-      0,
-      (total, item) => total + item.nominal,
-    );
+    return transaksiDisetujui.fold(0, (total, item) => total + item.nominal);
   }
 
   @override
@@ -157,9 +162,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
                       const Center(
                         child: Padding(
                           padding: EdgeInsets.all(24),
-                          child: Text(
-                            'Belum ada pencairan pada bulan ini.',
-                          ),
+                          child: Text('Belum ada pencairan pada bulan ini.'),
                         ),
                       )
                     else
@@ -175,27 +178,28 @@ class _RekapKasPageState extends State<RekapKasPage> {
                       child: ElevatedButton.icon(
                         onPressed: tambahPencairan,
                         icon: const Icon(Icons.add),
-                        label: const Text(
-                          'Simulasi Persetujuan Pencairan',
-                        ),
+                        label: const Text('Simulasi Persetujuan Pencairan'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: kasGreen,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 15,
-                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 15),
                         ),
                       ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    TombolEkspor(
+                      color: kasGreen,
+                      onPdf: _cetakPdf,
+                      onExcel: _simpanExcel,
                     ),
 
                     const SizedBox(height: 10),
 
                     const Text(
                       'Data contoh tersimpan sementara selama aplikasi berjalan.',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.black54,
-                      ),
+                      style: TextStyle(fontSize: 11, color: Colors.black54),
                     ),
                   ],
                 ),
@@ -216,18 +220,11 @@ class _RekapKasPageState extends State<RekapKasPage> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [
-            Color(0xFF0C725B),
-            Color(0xFF19B88E),
-          ],
+          colors: [Color(0xFF0C725B), Color(0xFF19B88E)],
         ),
         borderRadius: BorderRadius.circular(15),
         boxShadow: const [
-          BoxShadow(
-            color: Colors.black26,
-            blurRadius: 7,
-            offset: Offset(0, 4),
-          ),
+          BoxShadow(color: Colors.black26, blurRadius: 7, offset: Offset(0, 4)),
         ],
       ),
       child: const Column(
@@ -235,10 +232,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.account_balance_outlined,
-                color: Colors.white,
-              ),
+              Icon(Icons.account_balance_outlined, color: Colors.white),
               SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -262,10 +256,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
           ),
           Text(
             'Kas fisik bendahara + rekening penampung',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-            ),
+            style: TextStyle(color: Colors.white, fontSize: 12),
           ),
         ],
       ),
@@ -279,22 +270,14 @@ class _RekapKasPageState extends State<RekapKasPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(25),
-        boxShadow: const [
-          BoxShadow(
-            color: Colors.black12,
-            blurRadius: 5,
-          ),
-        ],
+        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 5)],
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           value: bulanDipilih,
           isExpanded: true,
           items: daftarBulan.map((bulan) {
-            return DropdownMenuItem(
-              value: bulan,
-              child: Text(bulan),
-            );
+            return DropdownMenuItem(value: bulan, child: Text(bulan));
           }).toList(),
           onChanged: (value) {
             if (value != null) {
@@ -318,11 +301,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
         color: const Color(0xFFFFFBFA),
         borderRadius: BorderRadius.circular(14),
         boxShadow: const [
-          BoxShadow(
-            color: Colors.black26,
-            blurRadius: 6,
-            offset: Offset(0, 3),
-          ),
+          BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 3)),
         ],
       ),
       child: Column(
@@ -342,10 +321,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
               ),
               Text(
                 '${transaksiDisetujui.length} pencairan cash',
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: Colors.black54,
-                ),
+                style: const TextStyle(fontSize: 11, color: Colors.black54),
               ),
             ],
           ),
@@ -370,20 +346,13 @@ class _RekapKasPageState extends State<RekapKasPage> {
         const CircleAvatar(
           radius: 17,
           backgroundColor: Color(0xFFB7E8D8),
-          child: Icon(
-            Icons.receipt_long,
-            color: kasGreen,
-            size: 20,
-          ),
+          child: Icon(Icons.receipt_long, color: kasGreen, size: 20),
         ),
         const SizedBox(width: 9),
         const Expanded(
           child: Text(
             'Riwayat Pencairan Dana',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-            ),
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
           ),
         ),
         TextButton(
@@ -392,9 +361,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
               tampilSemua = !tampilSemua;
             });
           },
-          child: Text(
-            tampilSemua ? 'Lebih Sedikit' : 'Lihat Semua',
-          ),
+          child: Text(tampilSemua ? 'Lebih Sedikit' : 'Lihat Semua'),
         ),
       ],
     );
@@ -404,19 +371,12 @@ class _RekapKasPageState extends State<RekapKasPage> {
   Widget kartuTransaksi(TransaksiKas item) {
     return Container(
       margin: const EdgeInsets.only(bottom: 11),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 10,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: const Color(0xFFFFFBFA),
         borderRadius: BorderRadius.circular(13),
         boxShadow: const [
-          BoxShadow(
-            color: Colors.black26,
-            blurRadius: 5,
-            offset: Offset(0, 3),
-          ),
+          BoxShadow(color: Colors.black26, blurRadius: 5, offset: Offset(0, 3)),
         ],
       ),
       child: Row(
@@ -424,11 +384,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
           const CircleAvatar(
             radius: 21,
             backgroundColor: Color(0xFFFFCB69),
-            child: Icon(
-              Icons.check_circle_outline,
-              color: kasGreen,
-              size: 29,
-            ),
+            child: Icon(Icons.check_circle_outline, color: kasGreen, size: 29),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -446,19 +402,13 @@ class _RekapKasPageState extends State<RekapKasPage> {
                 const SizedBox(height: 4),
                 Text(
                   item.waktu,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: Colors.black54,
-                  ),
+                  style: const TextStyle(fontSize: 11, color: Colors.black54),
                 ),
               ],
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 10,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: kasLime,
               borderRadius: BorderRadius.circular(12),
@@ -533,28 +483,43 @@ class _RekapKasPageState extends State<RekapKasPage> {
                     formatRupiah(nominal),
                     style: const TextStyle(fontSize: 12),
                   ),
-                  trailing: FilledButton(
-                    onPressed: id == null
-                        ? null
-                        : () async {
-                            final approve = await ApiClient.patch(
-                              '/pencairan/$id/setujui',
-                            );
-                            if (!dialogContext.mounted) return;
-
-                            Navigator.pop(dialogContext);
-                            if (!mounted) return;
-
-                            if (!approve.isSuccess) {
-                              _pesanKas(approve.firstError);
-                              return;
-                            }
-
-                            await _muatKas();
-                            if (!mounted) return;
-                            _pesanKas('Pencairan $nama disetujui.');
-                          },
-                    child: const Text('Setujui'),
+                  trailing: PopupMenuButton<String>(
+                    tooltip: 'Tindakan pencairan',
+                    enabled: id != null,
+                    onSelected: (value) {
+                      Navigator.pop(dialogContext);
+                      if (value == 'setujui') {
+                        _setujuiDana(id, nama);
+                      } else if (value == 'tolak') {
+                        _tolakDana(id, nama);
+                      }
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: 'setujui',
+                        child: Row(
+                          children: [
+                            Icon(Icons.check_circle_outline, size: 20),
+                            SizedBox(width: 10),
+                            Text('Setujui'),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'tolak',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.cancel_outlined,
+                              size: 20,
+                              color: Colors.red,
+                            ),
+                            SizedBox(width: 10),
+                            Text('Tolak', style: TextStyle(color: Colors.red)),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 );
               }).toList(),
@@ -571,6 +536,131 @@ class _RekapKasPageState extends State<RekapKasPage> {
     );
   }
 
+  Future<void> _setujuiDana(int? id, String nama) async {
+    if (id == null) return;
+
+    final approve = await ApiClient.patch('/pencairan/$id/setujui');
+    if (!mounted) return;
+
+    if (!approve.isSuccess) {
+      _pesanKas(approve.firstError);
+      return;
+    }
+
+    await _muatKas();
+    if (!mounted) return;
+    _pesanKas('Pencairan $nama disetujui.');
+  }
+
+  Future<void> _tolakDana(int? id, String nama) async {
+    if (id == null) return;
+
+    final catatanController = TextEditingController();
+    final catatan = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tolak Pencairan Dana?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Pengajuan pencairan dari $nama akan ditolak. '
+              'Saldo warga tidak berubah.',
+              style: const TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: catatanController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Alasan penolakan (opsional)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () =>
+                Navigator.pop(dialogContext, catatanController.text.trim()),
+            child: const Text('Tolak'),
+          ),
+        ],
+      ),
+    );
+
+    catatanController.dispose();
+
+    if (!mounted || catatan == null) return;
+
+    final res = await ApiClient.tolakPencairan(
+      id,
+      catatan: catatan.isEmpty ? null : catatan,
+    );
+    if (!mounted) return;
+
+    if (!res.isSuccess) {
+      _pesanKas(res.firstError);
+      return;
+    }
+
+    await _muatKas();
+    if (!mounted) return;
+    _pesanKas('Pencairan $nama ditolak.');
+  }
+
+  Future<void> _cetakPdf() async {
+    await LaporanExportService.cetakPdf(
+      judul: 'Rekap Pencairan Dana',
+      periode: bulanDipilih,
+      ringkasan: _ringkasanLaporan(),
+      tabel: _tabelLaporan(),
+      namaFile: 'TRIM_RekapKas_${DateTime.now().millisecondsSinceEpoch}',
+    );
+  }
+
+  Future<void> _simpanExcel() async {
+    await LaporanExportService.simpanExcel(
+      judul: 'Rekap Pencairan Dana',
+      periode: bulanDipilih,
+      ringkasan: _ringkasanLaporan(),
+      tabel: _tabelLaporan(),
+      namaFile: 'TRIM_RekapKas_${DateTime.now().millisecondsSinceEpoch}',
+    );
+  }
+
+  List<String> _ringkasanLaporan() {
+    return [
+      'Total pencairan: ${formatRupiah(totalPencairan)}',
+      'Jumlah pencairan: ${transaksiDisetujui.length}',
+      'Bulan: $bulanDipilih',
+    ];
+  }
+
+  List<LaporanTabel> _tabelLaporan() {
+    return [
+      LaporanTabel(
+        judul: 'Riwayat Pencairan',
+        kolom: const ['Nama Warga', 'Bulan', 'Waktu', 'Nominal'],
+        baris: transaksiDisetujui
+            .map(
+              (item) => [
+                item.nama,
+                item.bulan,
+                item.waktu,
+                formatRupiah(item.nominal),
+              ],
+            )
+            .toList(),
+      ),
+    ];
+  }
+
   void _pesanKas(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -582,9 +672,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
       padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: const BoxDecoration(
         color: kasCream,
-        border: Border(
-          top: BorderSide(color: Color(0xFFE5E4DC)),
-        ),
+        border: Border(top: BorderSide(color: Color(0xFFE5E4DC))),
       ),
       child: const Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -611,11 +699,7 @@ class _NavItem extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          icon,
-          color: kasGreen,
-          size: 24,
-        ),
+        Icon(icon, color: kasGreen, size: 24),
         const SizedBox(height: 4),
         Text(
           label,

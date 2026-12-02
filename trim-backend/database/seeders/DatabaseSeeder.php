@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Antrian;
 use App\Models\DetailTransaksi;
+use App\Models\Edukasi;
 use App\Models\JadwalPencairan;
 use App\Models\JadwalPenimbangan;
 use App\Models\KategoriSampah;
@@ -136,6 +137,36 @@ class DatabaseSeeder extends Seeder
             'deskripsi' => 'Pengajuan pencairan dibuka sampai batas pendaftaran yang tertera '
                 .'pada jadwal pencairan. Siapkan buku tabungan atau rekening.',
             'tanggal_pengumuman' => today()->subDay(),
+            'status' => 'aktif',
+        ]);
+
+        // -----------------------------------------------------------------
+        // Edukasi pengelolaan sampah
+        // -----------------------------------------------------------------
+        Edukasi::create([
+            'id_pengurus' => $pengurus->id_pengurus,
+            'judul' => 'Memilah Sampah Anorganik',
+            'kategori' => 'Anorganik',
+            'deskripsi' => 'Pisahkan plastik, logam, kertas, dan kaca dari sampah rumah tangga. '
+                .'Bersihkan kemasan sebelum disetor agar nilai jualnya lebih tinggi.',
+            'status' => 'aktif',
+        ]);
+
+        Edukasi::create([
+            'id_pengurus' => $pengurus->id_pengurus,
+            'judul' => 'Mengubah Sampah Organik Menjadi Kompos',
+            'kategori' => 'Organik',
+            'deskripsi' => 'Sisa sayur, buah, dan daun kering dapat diolah menjadi kompos. '
+                .'Campur bahan hijau dan cokelat, jaga kelembapan, dan balik tumpukan secara berkala.',
+            'status' => 'aktif',
+        ]);
+
+        Edukasi::create([
+            'id_pengurus' => $pengurus->id_pengurus,
+            'judul' => 'Mengenal Kode Plastik',
+            'kategori' => 'Anorganik',
+            'deskripsi' => 'Kode angka pada kemasan plastik menunjukkan jenis bahannya. '
+                .'Pisahkan PET, HDPE, dan PP agar proses daur ulang berjalan lebih mudah.',
             'status' => 'aktif',
         ]);
 
@@ -304,6 +335,7 @@ class DatabaseSeeder extends Seeder
             'antrian',
             'jadwal_pencairan',
             'jadwal_penimbangan',
+            'edukasi',
             'pengumuman',
             'kategori_sampah',
             'saldo',
