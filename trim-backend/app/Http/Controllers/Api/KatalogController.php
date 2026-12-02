@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\KategoriSampah;
+use App\Support\KategoriSampah as KelompokSampah;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -41,6 +42,8 @@ class KatalogController extends Controller
                 'nama' => $k->nama_kategori,
                 'nama_kategori' => $k->nama_kategori,
                 'deskripsi' => $k->deskripsi,
+                'kelompok' => KelompokSampah::kelompok($k->nama_kategori),
+                'kelompok_label' => KelompokSampah::label(KelompokSampah::kelompok($k->nama_kategori)),
                 'warna' => $this->warna($k->nama_kategori),
                 'harga_per_kg' => (float) $k->harga_per_kg,
                 'jumlah_item' => 1,
@@ -137,6 +140,8 @@ class KatalogController extends Controller
             'nama' => $k->nama_kategori,
             'nama_sampah' => $k->nama_kategori,
             'kategori' => $k->nama_kategori,
+            'kelompok' => KelompokSampah::kelompok($k->nama_kategori),
+            'kelompok_label' => KelompokSampah::label(KelompokSampah::kelompok($k->nama_kategori)),
             'warna' => $this->warna($k->nama_kategori),
             'deskripsi' => $k->deskripsi,
             'harga_per_kg' => $harga,

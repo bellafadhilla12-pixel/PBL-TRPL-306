@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/announcement_store.dart';
 import '../../services/api_client.dart';
+import '../../services/profile_store.dart';
 
 class AntreanTimbangScreen extends StatefulWidget {
   const AntreanTimbangScreen({super.key});
@@ -40,6 +41,7 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
   @override
   void initState() {
     super.initState();
+    ProfileStore.load();
     _muatSlot();
   }
 
@@ -317,190 +319,177 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
     );
   }
 
+  String _inisial(String nama) {
+    final bagian = nama
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (bagian.isEmpty) return 'W';
+    if (bagian.length == 1) {
+      final kata = bagian.first;
+      return (kata.length >= 2 ? kata.substring(0, 2) : kata).toUpperCase();
+    }
+    return '${bagian.first[0]}${bagian[1][0]}'.toUpperCase();
+  }
+
   Widget _buildProfileCard() {
-    return Container(
-      width: double.infinity,
+    return ValueListenableBuilder<ProfilWarga?>(
+      valueListenable: ProfileStore.profile,
+      builder: (context, profil, _) {
+        final nama = profil?.nama ?? ApiClient.nama ?? 'Warga';
+        final rtRw = profil?.rtRw ?? 'RT/RW belum diisi';
+        final blokNomor = profil?.blokNomor ?? 'Alamat belum diisi';
 
-      padding: const EdgeInsets.all(16),
-
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-
-          end: Alignment.bottomRight,
-
-          colors: [Color(0xFF0D7B60), Color(0xFF1ED1A6)],
-        ),
-
-        borderRadius: BorderRadius.circular(16),
-
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
-
-            blurRadius: 10,
-
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 48,
-
-                height: 48,
-
-                alignment: Alignment.center,
-
-                decoration: const BoxDecoration(
-                  color: mint,
-                  shape: BoxShape.circle,
-                ),
-
-                child: const Text(
-                  'SA',
-
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-
-                    color: darkGreen,
-
-                    fontSize: 15,
-                  ),
-                ),
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF0D7B60), Color(0xFF1ED1A6)],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.18),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
               ),
-
-              const SizedBox(width: 12),
-
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-
-                  children: [
-                    Text(
-                      'Siti Aminah',
-
-                      style: TextStyle(
-                        color: Colors.white,
-
+            ],
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(
+                      color: mint,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      _inisial(nama),
+                      style: const TextStyle(
                         fontWeight: FontWeight.bold,
-
-                        fontSize: 14,
+                        color: darkGreen,
+                        fontSize: 15,
                       ),
                     ),
-
-                    SizedBox(height: 3),
-
-                    Text(
-                      'RT 04 / Blok B3',
-
-                      style: TextStyle(color: Colors.white, fontSize: 11),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          nama,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '$rtRw · $blokNomor',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: mustard,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Text(
+                      'Nasabah',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF145B4C),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.location_on, color: mustard, size: 20),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Lokasi Bank Sampah',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Posko Lingkungan RT 04 / RW 08',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFB7E868),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        'Buka',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-
-                decoration: BoxDecoration(
-                  color: mustard,
-
-                  borderRadius: BorderRadius.circular(20),
-                ),
-
-                child: const Text(
-                  'Nasabah',
-
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-                ),
-              ),
             ],
           ),
-
-          const SizedBox(height: 14),
-
-          Container(
-            width: double.infinity,
-
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-
-            decoration: BoxDecoration(
-              color: const Color(0xFF145B4C),
-
-              borderRadius: BorderRadius.circular(12),
-            ),
-
-            child: Row(
-              children: [
-                const Icon(Icons.location_on, color: mustard, size: 20),
-
-                const SizedBox(width: 8),
-
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-
-                    children: [
-                      Text(
-                        'Lokasi Bank Sampah',
-
-                        style: TextStyle(
-                          color: Colors.white,
-
-                          fontWeight: FontWeight.bold,
-
-                          fontSize: 12,
-                        ),
-                      ),
-
-                      SizedBox(height: 2),
-
-                      Text(
-                        'Posko Lingkungan RT 04 / RW 08',
-
-                        style: TextStyle(
-                          color: Colors.white70,
-
-                          fontWeight: FontWeight.bold,
-
-                          fontSize: 10.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFB7E868),
-
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-
-                  child: const Text(
-                    'Buka',
-
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 

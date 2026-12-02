@@ -6,22 +6,23 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\Warga;
+use App\Services\OtpService;
+use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 class PasswordResetController extends Controller
 {
-    private const KODE_BERLAKU_MENIT = 10;
+    public function __construct(private OtpService $otp) {}
 
     /**
      * POST /api/password/forgot
      *
      * Pada mode local/testing kode OTP ikut dikembalikan sebagai dev_code
-     * agar alur dapat diuji tanpa gateway WhatsApp. Di produksi kode harus
-     * dikirim lewat WhatsApp Business API.
+     * agar alur dapat diuji tanpa gateway WhatsApp. Gateway WhatsApp
+     * sengaja dipisahkan dari controller ini.
      */
     public function forgot(Request $request): JsonResponse
     {
@@ -32,40 +33,42 @@ class PasswordResetController extends Controller
         $identity = trim($data['username']);
         $user = $this->findUser($identity);
 
-        $message = 'Jika nomor WhatsApp terdaftar, kode reset telah dikirim.';
+        $message = 'Jika nomor WhatsApp terdaftar, kode reset telah dibuat.';
 
         if (! $user || ! $user->isActive()) {
+            AuditLog::record(
+                action: 'password_reset_requested_unknown',
+                objectType: 'auth',
+                objectId: PhoneNumber::isPhoneLike($identity)
+                    ? PhoneNumber::mask($identity)
+                    : $identity,
+                result: 'failed',
+                httpStatus: 200,
+            );
+
             return response()->json(['message' => $message]);
         }
 
-        $code = (string) random_int(100000, 999999);
+        $destination = $user->warga?->no_hp
+            ?? (PhoneNumber::isPhoneLike((string) $user->username) ? (string) $user->username : null);
 
-        DB::transaction(function () use ($user, $code): void {
-            // Kode lama yang belum dipakai otomatis tidak berlaku lagi.
-            DB::table('password_reset_tokens')
-                ->where('id_user', $user->id_user)
-                ->whereNull('used_at')
-                ->update(['used_at' => now()]);
-
-            DB::table('password_reset_tokens')->insert([
-                'id_user' => $user->id_user,
-                'token' => Hash::make($code),
-                'created_at' => now(),
-                'expires_at' => now()->addMinutes(self::KODE_BERLAKU_MENIT),
-            ]);
-        });
+        $code = $this->otp->issue($user, OtpService::PURPOSE_RESET_PASSWORD, $destination);
 
         AuditLog::record(
             action: 'password_reset_requested',
             objectType: 'user',
             objectId: (string) $user->id_user,
+            newValues: ['destination' => $destination ? PhoneNumber::mask($destination) : null],
             result: 'success',
             httpStatus: 200,
             actorUserId: $user->id_user,
             actorRole: $user->role,
         );
 
-        $payload = ['message' => $message];
+        $payload = [
+            'message' => $message,
+            'expires_in' => OtpService::EXPIRY_MINUTES * 60,
+        ];
 
         if (app()->environment(['local', 'testing'])) {
             $payload['dev_code'] = $code;
@@ -105,14 +108,13 @@ class PasswordResetController extends Controller
             ]);
         }
 
-        $token = DB::table('password_reset_tokens')
-            ->where('id_user', $user->id_user)
-            ->whereNull('used_at')
-            ->where('expires_at', '>', now())
-            ->orderByDesc('id_token')
-            ->first();
-
-        if (! $token || ! Hash::check($data['code'], $token->token)) {
+        try {
+            $token = $this->otp->verify(
+                $user,
+                OtpService::PURPOSE_RESET_PASSWORD,
+                $data['code'],
+            );
+        } catch (ValidationException $e) {
             AuditLog::record(
                 action: 'password_reset_failed',
                 objectType: 'user',
@@ -123,17 +125,13 @@ class PasswordResetController extends Controller
                 actorRole: $user->role,
             );
 
-            throw ValidationException::withMessages([
-                'code' => ['Kode reset salah atau sudah kedaluwarsa.'],
-            ]);
+            throw $e;
         }
 
         DB::transaction(function () use ($user, $token, $data): void {
             $user->update(['password' => $data['password']]);
 
-            DB::table('password_reset_tokens')
-                ->where('id_token', $token->id_token)
-                ->update(['used_at' => now()]);
+            $this->otp->consume((int) $token->id_token);
 
             // Paksa login ulang di semua perangkat.
             $user->tokens()->delete();
@@ -156,10 +154,15 @@ class PasswordResetController extends Controller
 
     private function findUser(string $identity): ?User
     {
-        $user = User::where('username', $identity)->first();
+        $kandidat = array_values(array_unique(array_filter([
+            $identity,
+            PhoneNumber::isPhoneLike($identity) ? PhoneNumber::normalize($identity) : null,
+        ])));
+
+        $user = User::whereIn('username', $kandidat)->first();
 
         if (! $user) {
-            $warga = Warga::with('user')->where('no_hp', $identity)->first();
+            $warga = Warga::with('user')->whereIn('no_hp', $kandidat)->first();
             $user = $warga?->user;
         }
 

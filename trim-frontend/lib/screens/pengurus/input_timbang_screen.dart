@@ -107,7 +107,7 @@ class InputTimbangScreen extends StatefulWidget {
     required this.alamat,
     required this.kode,
     this.wargaId,
-    this.saldoAwal = 148500,
+    this.saldoAwal = 0,
   });
 
   @override
@@ -133,11 +133,36 @@ class _InputTimbangScreenState extends State<InputTimbangScreen> {
   final TextEditingController _beratC = TextEditingController();
   final List<_ItemKeranjang> keranjang = [];
   bool _menyimpan = false;
+  int _saldoAwal = 0;
 
   @override
   void initState() {
     super.initState();
+    _saldoAwal = widget.saldoAwal;
     _muatKatalog();
+    _muatSaldo();
+  }
+
+  Future<void> _muatSaldo() async {
+    final idWarga = widget.wargaId;
+    if (idWarga == null) return;
+
+    try {
+      final res = await ApiClient.saldoWarga(idWarga);
+      if (!mounted || !res.isSuccess) return;
+
+      final data = res.data;
+      if (data == null) return;
+
+      setState(() {
+        _saldoAwal =
+            (data['saldo_tersedia'] as num?)?.toInt() ??
+            (data['saldo'] as num?)?.toInt() ??
+            0;
+      });
+    } catch (_) {
+      // Tetap tampilkan nilai awal bila backend belum menyala.
+    }
   }
 
   Future<void> _muatKatalog() async {
@@ -512,7 +537,7 @@ class _InputTimbangScreenState extends State<InputTimbangScreen> {
                   ),
                 ),
                 Text(
-                  'Rp ${_rp(widget.saldoAwal)}',
+                  'Rp ${_rp(_saldoAwal)}',
                   style: const TextStyle(
                     fontSize: 13,
                     color: green,

@@ -1249,7 +1249,7 @@ class _KelolaAntrianPengumumanScreenState
     final id = int.tryParse(item['pencairan_id'] ?? '');
     if (id == null) return;
 
-    final catatanController = TextEditingController();
+    String catatanInput = '';
     final catatan = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1264,8 +1264,8 @@ class _KelolaAntrianPengumumanScreenState
             ),
             const SizedBox(height: 12),
             TextField(
-              controller: catatanController,
               maxLines: 3,
+              onChanged: (v) => catatanInput = v,
               decoration: const InputDecoration(
                 labelText: 'Alasan penolakan (opsional)',
                 border: OutlineInputBorder(),
@@ -1280,15 +1280,12 @@ class _KelolaAntrianPengumumanScreenState
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () =>
-                Navigator.pop(dialogContext, catatanController.text.trim()),
+            onPressed: () => Navigator.pop(dialogContext, catatanInput.trim()),
             child: const Text('Tolak'),
           ),
         ],
       ),
     );
-
-    catatanController.dispose();
 
     if (!mounted || catatan == null) return;
 

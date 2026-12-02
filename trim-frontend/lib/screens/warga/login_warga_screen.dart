@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/api_client.dart';
+import '../../services/profile_store.dart';
 import '../pengurus/verifikasi_warga_screen.dart';
 import '../ubs/profil_ubs.dart';
 import 'lupa_sandi_screen.dart';
@@ -55,6 +56,13 @@ class _LoginScreenWargaState extends State<LoginScreenWarga> {
       }
 
       final role = res.body['role']?.toString() ?? 'warga';
+
+      ProfileStore.clear();
+      if (role == 'warga') {
+        await ProfileStore.load();
+      }
+
+      if (!mounted) return;
 
       switch (role) {
         case 'pengurus':

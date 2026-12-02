@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/api_client.dart';
+import '../../services/profile_store.dart';
 import 'login_warga_screen.dart';
 import 'dompet_warga.dart' show DompetPage;
-
 import 'beranda_warga_screen.dart';
 
-class ProfilWargaScreen extends StatelessWidget {
+class ProfilWargaScreen extends StatefulWidget {
   const ProfilWargaScreen({super.key});
 
   static const Color darkGreen = Color(0xFF0F6E56);
@@ -19,6 +20,27 @@ class ProfilWargaScreen extends StatelessWidget {
   static const Color greyText = Color(0xFF7A7870);
   static const Color merah = Color(0xFFE8412F);
 
+  @override
+  State<ProfilWargaScreen> createState() => _ProfilWargaScreenState();
+}
+
+class _ProfilWargaScreenState extends State<ProfilWargaScreen> {
+  static const Color darkGreen = ProfilWargaScreen.darkGreen;
+  static const Color mint = ProfilWargaScreen.mint;
+  static const Color orange = ProfilWargaScreen.orange;
+  static const Color orangeDark = ProfilWargaScreen.orangeDark;
+  static const Color background = ProfilWargaScreen.background;
+  static const Color cardWhite = ProfilWargaScreen.cardWhite;
+  static const Color greyTile = ProfilWargaScreen.greyTile;
+  static const Color greyText = ProfilWargaScreen.greyText;
+  static const Color merah = ProfilWargaScreen.merah;
+
+  @override
+  void initState() {
+    super.initState();
+    ProfileStore.load();
+  }
+
   List<BoxShadow> _shadow([double alpha = 0.12]) => [
     BoxShadow(
       color: Colors.black.withValues(alpha: alpha),
@@ -27,38 +49,87 @@ class ProfilWargaScreen extends StatelessWidget {
     ),
   ];
 
-  static final ValueNotifier<String> _nomorWa = ValueNotifier<String>(
-    '0812-7654-3210',
-  );
-
-  Future<void> _gantiNomor(BuildContext context) async {
-    final hasil = await showDialog<String>(
+  Future<void> _gantiNomor(ProfilWarga profil) async {
+    final nomorBaru = await showDialog<String>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => _GantiNomorDialog(nomorAwal: _nomorWa.value),
+      builder: (_) => _GantiNomorDialog(nomorAwal: profil.noHp),
     );
+    if (nomorBaru == null || !mounted) return;
 
-    if (hasil == null) return;
-
-    // TODO: Kirim kode OTP ke nomor baru & simpan ke Firebase bila sudah dipakai.
-    _nomorWa.value = hasil;
-
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nomor WhatsApp berhasil diganti')),
-      );
+    final normal = ProfileStore.normalisasiNomor(nomorBaru);
+    if (normal == ProfileStore.normalisasiNomor(profil.noHp)) {
+      _pesan('Nomor baru sama dengan nomor saat ini.');
+      return;
     }
+
+    late final ApiResponse request;
+    try {
+      request = await ApiClient.requestPhoneChange(normal);
+    } catch (_) {
+      _pesan('Tidak bisa terhubung ke server. Coba lagi.');
+      return;
+    }
+    if (!mounted) return;
+    if (!request.isSuccess) {
+      _pesan(request.firstError);
+      return;
+    }
+
+    final devCode = request.body['dev_code']?.toString();
+    final kode = await showDialog<String>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      builder: (_) => _OtpDialog(nomor: normal, devCode: devCode),
+    );
+    if (kode == null || !mounted) return;
+
+    late final ApiResponse konfirmasi;
+    try {
+      konfirmasi = await ApiClient.confirmPhoneChange(
+        noHp: normal,
+        code: kode,
+      );
+    } catch (_) {
+      _pesan('Tidak bisa terhubung ke server. Coba lagi.');
+      return;
+    }
+    if (!mounted) return;
+
+    if (!konfirmasi.isSuccess) {
+      _pesan(konfirmasi.firstError);
+      return;
+    }
+
+    await ProfileStore.refresh();
+    if (!mounted) return;
+    _pesan('Nomor WhatsApp berhasil diperbarui.');
   }
 
-  void _keluar(BuildContext context) {
+  void _pesan(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _keluar(ProfilWarga profil) async {
+    try {
+      await ApiClient.logout();
+    } catch (_) {
+      // Tetap keluar secara lokal bila server tidak terjangkau.
+    }
+
+    ProfileStore.clear();
+    ApiClient.clearSession();
+
+    if (!mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (context) => const LoginScreenWarga()),
+      MaterialPageRoute(builder: (_) => const LoginScreenWarga()),
       (route) => false,
     );
   }
 
-  void _konfirmasiLogout(BuildContext context) {
+  void _konfirmasiLogout(ProfilWarga profil) {
     showDialog(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
@@ -71,7 +142,6 @@ class ProfilWargaScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Ikon logout dalam lingkaran pink
               Container(
                 width: 54,
                 height: 54,
@@ -86,7 +156,6 @@ class ProfilWargaScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 20),
-
               const Text(
                 'Apakah Anda yakin ingin keluar?',
                 textAlign: TextAlign.center,
@@ -97,33 +166,30 @@ class ProfilWargaScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-
-              // Teks dengan nama dicetak tebal
-              const Text.rich(
+              Text.rich(
                 TextSpan(
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 13,
                     height: 1.4,
                     color: Colors.black87,
                   ),
                   children: [
-                    TextSpan(text: 'Sesi akun nasabah '),
+                    const TextSpan(text: 'Sesi akun nasabah '),
                     TextSpan(
-                      text: 'Ibu Siti Aminah',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      text: profil.nama,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    TextSpan(
-                      text: ' akan diakhiri. Anda perlu masuk kembali untuk mengakses beranda dan dompet.',
+                    const TextSpan(
+                      text:
+                          ' akan diakhiri. Anda perlu masuk kembali untuk mengakses beranda dan dompet.',
                     ),
                   ],
                 ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 26),
-
               Row(
                 children: [
-                  // Tombol Tidak
                   Expanded(
                     child: ElevatedButton(
                       onPressed: () => Navigator.pop(dialogContext),
@@ -146,16 +212,11 @@ class ProfilWargaScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 50),
-
-                  // Tombol Ya
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: () {
                         Navigator.pop(dialogContext);
-
-                        // TODO: Tambahkan proses sign out Firebase di sini bila sudah dipakai.
-
-                        _keluar(context);
+                        _keluar(profil);
                       },
                       icon: const Icon(Icons.check, size: 14),
                       label: const Text(
@@ -190,28 +251,90 @@ class ProfilWargaScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: background,
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const ClampingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            children: [
-              _profileCard(),
-              const SizedBox(height: 20),
-              _aksesCard(context),
-              const SizedBox(height: 20),
-              _domisiliCard(),
-              const SizedBox(height: 20),
-              _logoutButton(context),
-            ],
-          ),
+        child: ValueListenableBuilder<ProfilWarga?>(
+          valueListenable: ProfileStore.profile,
+          builder: (context, profil, _) {
+            return ValueListenableBuilder<bool>(
+              valueListenable: ProfileStore.loading,
+              builder: (context, loading, _) {
+                if (profil == null) {
+                  return loading ? _loadingView() : _errorView();
+                }
+
+                return RefreshIndicator(
+                  color: darkGreen,
+                  onRefresh: ProfileStore.refresh,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: ClampingScrollPhysics(),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                    child: Column(
+                      children: [
+                        _profileCard(profil),
+                        const SizedBox(height: 20),
+                        _aksesCard(profil),
+                        const SizedBox(height: 20),
+                        _domisiliCard(profil),
+                        const SizedBox(height: 20),
+                        _logoutButton(profil),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
         ),
       ),
       bottomNavigationBar: _bottomNav(context),
     );
   }
 
+  Widget _loadingView() => const Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CircularProgressIndicator(color: darkGreen),
+        SizedBox(height: 14),
+        Text('Memuat profil warga...'),
+      ],
+    ),
+  );
+
+  Widget _errorView() => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.cloud_off_outlined, size: 52, color: greyText),
+          const SizedBox(height: 14),
+          ValueListenableBuilder<String?>(
+            valueListenable: ProfileStore.error,
+            builder: (_, error, _) => Text(
+              error ?? 'Profil belum dapat dimuat.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: greyText),
+            ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: ProfileStore.refresh,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Coba Lagi'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: darkGreen,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   // ====== KARTU PROFIL (GRADASI HIJAU) ======
-  Widget _profileCard() => Container(
+  Widget _profileCard(ProfilWarga profil) => Container(
     width: double.infinity,
     padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
     decoration: BoxDecoration(
@@ -237,9 +360,9 @@ class ProfilWargaScreen extends StatelessWidget {
                 color: Color(0xFF8FE0C4),
                 shape: BoxShape.circle,
               ),
-              child: const Text(
-                'SA',
-                style: TextStyle(
+              child: Text(
+                profil.inisial,
+                style: const TextStyle(
                   color: darkGreen,
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
@@ -253,11 +376,11 @@ class ProfilWargaScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const Flexible(
+                      Flexible(
                         child: Text(
-                          'Ibu Siti Aminah',
+                          profil.nama,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
@@ -286,9 +409,12 @@ class ProfilWargaScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 3),
-                  const Text(
-                    'RT 04/ Blok B3',
-                    style: TextStyle(color: Colors.white, fontSize: 11.5),
+                  Text(
+                    profil.rtRw,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                    ),
                   ),
                 ],
               ),
@@ -304,9 +430,9 @@ class ProfilWargaScreen extends StatelessWidget {
               color: Colors.black.withValues(alpha: 0.22),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Text(
-              'Nasabah Aktif RT 04 / RW 08',
-              style: TextStyle(
+            child: Text(
+              'Nasabah ${profil.statusLabel} ${profil.rtRw}',
+              style: const TextStyle(
                 color: Colors.white,
                 fontSize: 10,
                 fontWeight: FontWeight.bold,
@@ -323,14 +449,16 @@ class ProfilWargaScreen extends StatelessWidget {
               color: orangeDark,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.stars, size: 13, color: Colors.black87),
-                SizedBox(width: 5),
+                const Icon(Icons.stars, size: 13, color: Colors.black87),
+                const SizedBox(width: 5),
                 Text(
-                  'Warga Peduli Lingkungan',
-                  style: TextStyle(
+                  profil.terverifikasi
+                      ? 'Warga Terverifikasi'
+                      : 'Menunggu Verifikasi Pengurus',
+                  style: const TextStyle(
                     color: Colors.black87,
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
@@ -343,18 +471,31 @@ class ProfilWargaScreen extends StatelessWidget {
         const SizedBox(height: 14),
         Divider(color: Colors.white.withValues(alpha: 0.35), height: 1),
         const SizedBox(height: 14),
-        const Row(
+        Row(
           children: [
             Expanded(
-              child: _StatBox(label: 'Total Sektor', value: '48x'),
+              child: _StatBox(
+                label: 'Total Setoran',
+                value: '${profil.totalSetoran}x',
+              ),
             ),
-            SizedBox(width: 10),
+            const SizedBox(width: 10),
             Expanded(
-              child: _StatBox(label: 'Lama Gabung', value: '10 Bln'),
+              child: _StatBox(
+                label: 'Lama Gabung',
+                value: profil.lamaGabungLabel,
+              ),
             ),
-            SizedBox(width: 10),
+            const SizedBox(width: 10),
             Expanded(
-              child: _StatBox(label: 'Status Verif', value: 'Sah RW'),
+              child: _StatBox(
+                label: 'Status Verif',
+                value: profil.terverifikasi
+                    ? 'Sah'
+                    : (profil.statusVerifikasi == 'ditolak'
+                          ? 'Ditolak'
+                          : 'Menunggu'),
+              ),
             ),
           ],
         ),
@@ -362,7 +503,6 @@ class ProfilWargaScreen extends StatelessWidget {
     ),
   );
 
-  // ====== KARTU PUTIH: HEADER SECTION ======
   Widget _sectionHeader({
     required IconData icon,
     required Color iconBg,
@@ -414,7 +554,7 @@ class ProfilWargaScreen extends StatelessWidget {
   );
 
   // ====== AKSES LOGIN & KEAMANAN ======
-  Widget _aksesCard(BuildContext context) => _whiteCard(
+  Widget _aksesCard(ProfilWarga profil) => _whiteCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -447,8 +587,6 @@ class ProfilWargaScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-
-        // Tile nomor WhatsApp
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -509,16 +647,13 @@ class ProfilWargaScreen extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 3),
-                        ValueListenableBuilder<String>(
-                          valueListenable: _nomorWa,
-                          builder: (_, nomor, _) => Text(
-                            nomor,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              fontFamily: 'monospace',
-                              letterSpacing: 0.5,
-                            ),
+                        Text(
+                          profil.nomorFormatted,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            fontFamily: 'monospace',
+                            letterSpacing: 0.5,
                           ),
                         ),
                       ],
@@ -526,7 +661,7 @@ class ProfilWargaScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   ElevatedButton(
-                    onPressed: () => _gantiNomor(context),
+                    onPressed: () => _gantiNomor(profil),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: Colors.black87,
@@ -579,8 +714,6 @@ class ProfilWargaScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-
-        // Tile sesi login
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
@@ -614,7 +747,7 @@ class ProfilWargaScreen extends StatelessWidget {
                     ),
                     SizedBox(height: 3),
                     Text(
-                      'Hari ini, 09:15 WIB',
+                      'Perangkat ini terhubung ke server TRIM',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -651,7 +784,7 @@ class ProfilWargaScreen extends StatelessWidget {
   );
 
   // ====== DATA DOMISILI & WARGA ======
-  Widget _domisiliCard() => _whiteCard(
+  Widget _domisiliCard(ProfilWarga profil) => _whiteCard(
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -665,21 +798,37 @@ class ProfilWargaScreen extends StatelessWidget {
         _infoTile(
           icon: Icons.home,
           label: 'Blok & Nomor Rumah',
-          value: 'Blok B3 No. 12',
+          value: profil.blokNomor,
         ),
         const SizedBox(height: 10),
         _infoTile(
           icon: Icons.groups,
           label: 'Rukun Tetangga & Rukun Warga',
-          value: 'RT 04 / RW 08',
-          sub: 'Perumahan Plamo Garden',
+          value: profil.rtRw,
+          sub: profil.alamat,
         ),
         const SizedBox(height: 10),
         _infoTile(
           icon: Icons.map_outlined,
           label: 'Kelurahan & Kecamatan',
-          value: 'Kel. Baloi Permai',
-          sub: 'Kecamatan Batam Kota, Batam',
+          value: profil.kelurahan == null
+              ? 'Belum diisi'
+              : 'Kel. ${profil.kelurahan}',
+          sub: [
+            if (profil.kecamatan != null) 'Kecamatan ${profil.kecamatan}',
+            if (profil.kota != null) profil.kota,
+          ].join(', '),
+        ),
+        const SizedBox(height: 10),
+        _infoTile(
+          icon: Icons.holiday_village_outlined,
+          label: 'Status Tempat Tinggal',
+          value: profil.statusTempatTinggal ?? 'Belum diisi',
+          sub: [
+            if (profil.keteranganTempatTinggal != null)
+              profil.keteranganTempatTinggal!,
+            if (profil.detailTempatTinggal != null) profil.detailTempatTinggal!,
+          ].join(' · '),
         ),
       ],
     ),
@@ -722,7 +871,7 @@ class ProfilWargaScreen extends StatelessWidget {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              if (sub != null) ...[
+              if (sub != null && sub.trim().isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(
                   sub,
@@ -740,15 +889,14 @@ class ProfilWargaScreen extends StatelessWidget {
     ),
   );
 
-  // ====== TOMBOL KELUAR ======
-  Widget _logoutButton(BuildContext context) => Material(
+  Widget _logoutButton(ProfilWarga profil) => Material(
     color: cardWhite,
     elevation: 3,
     shadowColor: Colors.black.withValues(alpha: 0.25),
     borderRadius: BorderRadius.circular(16),
     child: InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: () => _konfirmasiLogout(context),
+      onTap: () => _konfirmasiLogout(profil),
       child: const Padding(
         padding: EdgeInsets.symmetric(vertical: 16),
         child: Row(
@@ -770,9 +918,6 @@ class ProfilWargaScreen extends StatelessWidget {
     ),
   );
 
-  // ====== BOTTOM NAV ======
-
-  // ====== BOTTOM NAV ======
   Widget _bottomNav(BuildContext context) {
     return BottomNavigationBar(
       currentIndex: 2,
@@ -786,12 +931,12 @@ class ProfilWargaScreen extends StatelessWidget {
         if (index == 0) {
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (context) => const BerandaWargaScreen()),
+            MaterialPageRoute(builder: (_) => const BerandaWargaScreen()),
           );
         } else if (index == 1) {
           Navigator.pushReplacement(
             context,
-            MaterialPageRoute(builder: (context) => const DompetPage()),
+            MaterialPageRoute(builder: (_) => const DompetPage()),
           );
         }
       },
@@ -813,7 +958,6 @@ class ProfilWargaScreen extends StatelessWidget {
   }
 }
 
-// ====== KOTAK STATISTIK (ORANYE) ======
 class _StatBox extends StatelessWidget {
   final String label;
   final String value;
@@ -822,7 +966,7 @@ class _StatBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
       decoration: BoxDecoration(
         color: ProfilWargaScreen.orange,
         borderRadius: BorderRadius.circular(12),
@@ -838,6 +982,7 @@ class _StatBox extends StatelessWidget {
         children: [
           Text(
             label,
+            textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.bold,
@@ -847,8 +992,9 @@ class _StatBox extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             value,
+            textAlign: TextAlign.center,
             style: const TextStyle(
-              fontSize: 17,
+              fontSize: 15,
               fontWeight: FontWeight.bold,
               color: Color(0xFF8B6508),
             ),
@@ -859,7 +1005,8 @@ class _StatBox extends StatelessWidget {
   }
 }
 
-// ====== DIALOG GANTI NOMOR WHATSAPP ======
+/// Dialog input nomor baru. Mengembalikan nomor mentah yang sudah
+/// divalidasi; penyimpanan tetap menunggu OTP dari server.
 class _GantiNomorDialog extends StatefulWidget {
   final String nomorAwal;
   const _GantiNomorDialog({required this.nomorAwal});
@@ -878,16 +1025,6 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
     super.dispose();
   }
 
-  // 081276543210 -> 0812-7654-3210
-  String _format(String digits) {
-    final bagian = <String>[];
-    for (var i = 0; i < digits.length; i += 4) {
-      final akhir = (i + 4 > digits.length) ? digits.length : i + 4;
-      bagian.add(digits.substring(i, akhir));
-    }
-    return bagian.join('-');
-  }
-
   void _simpan() {
     final digits = _controller.text.replaceAll(RegExp(r'\D'), '');
 
@@ -895,22 +1032,12 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
       setState(() => _error = 'Nomor WhatsApp wajib diisi');
       return;
     }
-    if (!digits.startsWith('0')) {
-      setState(() => _error = 'Nomor harus diawali angka 0');
-      return;
-    }
-    if (digits.length < 10 || digits.length > 13) {
-      setState(() => _error = 'Nomor harus 10–13 digit');
+    if (!ProfileStore.nomorValid(digits)) {
+      setState(() => _error = 'Nomor harus diawali 08 dan 10–13 digit');
       return;
     }
 
-    final nomorBaru = _format(digits);
-    if (nomorBaru == widget.nomorAwal) {
-      setState(() => _error = 'Nomor sama dengan nomor saat ini');
-      return;
-    }
-
-    Navigator.pop(context, nomorBaru);
+    Navigator.pop(context, digits);
   }
 
   @override
@@ -925,7 +1052,6 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Ikon dalam lingkaran mint
               Container(
                 width: 54,
                 height: 54,
@@ -940,7 +1066,6 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
                 ),
               ),
               const SizedBox(height: 20),
-
               const Text(
                 'Ganti Nomor WhatsApp',
                 textAlign: TextAlign.center,
@@ -951,7 +1076,6 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
                 ),
               ),
               const SizedBox(height: 12),
-
               Text.rich(
                 TextSpan(
                   style: const TextStyle(
@@ -966,21 +1090,21 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const TextSpan(
-                      text: '\nMasukkan nomor baru untuk login instan & pemberitahuan timbangan.',
+                      text:
+                          '\nMasukkan nomor baru. Kode OTP akan diminta untuk verifikasi.',
                     ),
                   ],
                 ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 18),
-
               TextField(
                 controller: _controller,
                 autofocus: true,
                 keyboardType: TextInputType.phone,
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(13),
+                  LengthLimitingTextInputFormatter(15),
                 ],
                 onChanged: (_) {
                   if (_error != null) setState(() => _error = null);
@@ -1032,7 +1156,6 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
                 ),
               ),
               const SizedBox(height: 24),
-
               Row(
                 children: [
                   Expanded(
@@ -1060,9 +1183,9 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
                   Expanded(
                     child: ElevatedButton.icon(
                       onPressed: _simpan,
-                      icon: const Icon(Icons.check, size: 14),
+                      icon: const Icon(Icons.send, size: 14),
                       label: const Text(
-                        'Simpan',
+                        'Kirim OTP',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
@@ -1072,6 +1195,171 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
                         backgroundColor: ProfilWargaScreen.darkGreen,
                         foregroundColor: Colors.white,
                         elevation: 3,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Dialog verifikasi OTP 6 digit.
+class _OtpDialog extends StatefulWidget {
+  final String nomor;
+  final String? devCode;
+  const _OtpDialog({required this.nomor, this.devCode});
+
+  @override
+  State<_OtpDialog> createState() => _OtpDialogState();
+}
+
+class _OtpDialogState extends State<_OtpDialog> {
+  final TextEditingController _controller = TextEditingController();
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.devCode != null) {
+      _controller.text = widget.devCode!;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _verifikasi() {
+    final kode = _controller.text.trim();
+    if (kode.length != 6) {
+      setState(() => _error = 'Kode OTP harus 6 digit');
+      return;
+    }
+    Navigator.pop(context, kode);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: const Color(0xFFFFFBFA),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 30),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 54,
+                height: 54,
+                decoration: BoxDecoration(
+                  color: ProfilWargaScreen.mint.withValues(alpha: 0.5),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.verified_user_outlined,
+                  color: ProfilWargaScreen.darkGreen,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Verifikasi Kode OTP',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Masukkan 6 digit kode untuk nomor ${widget.nomor}.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 12.5, color: Colors.black87),
+              ),
+              if (widget.devCode != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: ProfilWargaScreen.orange.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'Mode demo: kode OTP ${widget.devCode}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                textAlign: TextAlign.center,
+                maxLength: 6,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+                onSubmitted: (_) => _verifikasi(),
+                style: const TextStyle(
+                  fontSize: 22,
+                  letterSpacing: 8,
+                  fontWeight: FontWeight.bold,
+                ),
+                decoration: InputDecoration(
+                  counterText: '',
+                  hintText: '000000',
+                  errorText: _error,
+                  filled: true,
+                  fillColor: ProfilWargaScreen.greyTile,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFE0E0E0),
+                        foregroundColor: Colors.black,
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: const Text('Batal'),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _verifikasi,
+                      icon: const Icon(Icons.check, size: 15),
+                      label: const Text('Simpan'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: ProfilWargaScreen.darkGreen,
+                        foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),

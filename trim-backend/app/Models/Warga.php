@@ -26,6 +26,17 @@ class Warga extends Model
         'nama',
         'no_hp',
         'alamat',
+        'blok',
+        'nomor_rumah',
+        'rt',
+        'rw',
+        'kelurahan',
+        'kecamatan',
+        'kota',
+        'status_tempat_tinggal',
+        'keterangan_tempat_tinggal',
+        'detail_tempat_tinggal',
+        'tanggal_gabung',
         'status_verifikasi',
     ];
 
@@ -34,6 +45,9 @@ class Warga extends Model
         return [
             // PII at-rest; ciphertext disimpan di kolom TEXT.
             'alamat' => 'encrypted',
+            'keterangan_tempat_tinggal' => 'encrypted',
+            'detail_tempat_tinggal' => 'encrypted',
+            'tanggal_gabung' => 'date',
         ];
     }
 

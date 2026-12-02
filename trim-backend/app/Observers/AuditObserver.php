@@ -18,7 +18,17 @@ class AuditObserver
         'token',
         'abilities',
         'no_hp',
+        'username',
         'alamat',
+        'blok',
+        'nomor_rumah',
+        'rt',
+        'rw',
+        'kelurahan',
+        'kecamatan',
+        'kota',
+        'keterangan_tempat_tinggal',
+        'detail_tempat_tinggal',
         'catatan',
     ];
 
