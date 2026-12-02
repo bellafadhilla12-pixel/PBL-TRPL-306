@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/api_client.dart';
+import '../../services/profile_store.dart';
 import 'login_warga_screen.dart';
 
 class RegistrasiWargaScreen extends StatefulWidget {
@@ -73,7 +74,7 @@ static const Color background =
   }
 
   final nama = namaController.text.trim();
-  final whatsapp = whatsappController.text.trim();
+  final whatsapp = ProfileStore.normalisasiNomor(whatsappController.text.trim());
   final password = passwordController.text.trim();
   final blok = blokController.text.trim();
   final nomorRumah = nomorRumahController.text.trim();
@@ -106,11 +107,8 @@ static const Color background =
     if (!mounted) return;
 
     if (res.isSuccess) {
-      ApiClient.setSession(
-        token: res.body['token'] as String?,
-        userRole: 'warga',
-        userNama: nama,
-      );
+      ApiClient.clearSession();
+      ProfileStore.clear();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(res.message)),
       );
@@ -553,6 +551,12 @@ static const Color background =
                             return 'Nomor WhatsApp wajib diisi';
                           }
 
+                          if (!ProfileStore.nomorValid(
+                            value,
+                          )) {
+                            return 'Nomor tidak valid, contoh: 081234567890';
+                          }
+
                           return null;
                         },
                         decoration:
@@ -620,8 +624,15 @@ static const Color background =
                             _obscurePassword,
                         validator: (value) {
                           if (value == null ||
-                              value.length < 6) {
-                            return 'Password minimal 6 karakter';
+                              value.length < 8) {
+                            return 'Password minimal 8 karakter';
+                          }
+
+                          if (!RegExp(r'[A-Za-z]')
+                                  .hasMatch(value) ||
+                              !RegExp(r'[0-9]')
+                                  .hasMatch(value)) {
+                            return 'Password harus mengandung huruf dan angka';
                           }
 
                           return null;

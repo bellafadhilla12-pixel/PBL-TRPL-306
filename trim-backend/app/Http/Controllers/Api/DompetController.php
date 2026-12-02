@@ -67,6 +67,18 @@ class DompetController extends Controller
     }
 
     /**
+     * GET /api/warga/{warga}/saldo (pengurus)
+     *
+     * Ringkasan saldo satu warga untuk layar input timbang pengurus.
+     */
+    public function saldoWarga(Warga $warga): JsonResponse
+    {
+        return response()->json([
+            'data' => $this->saldo->forWarga($warga),
+        ]);
+    }
+
+    /**
      * GET /api/pencairan
      * Warga melihat miliknya, pengurus/UBS melihat semua.
      */

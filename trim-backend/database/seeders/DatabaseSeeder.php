@@ -71,6 +71,15 @@ class DatabaseSeeder extends Seeder
             'nama' => 'Warga Uji',
             'no_hp' => '081234567890',
             'alamat' => 'Blok A No. 12, RT 001, RW 002',
+            'blok' => 'A',
+            'nomor_rumah' => '12',
+            'rt' => '001',
+            'rw' => '002',
+            'kelurahan' => 'Baloi Permai',
+            'kecamatan' => 'Batam Kota',
+            'kota' => 'Batam',
+            'status_tempat_tinggal' => 'Rumah Pribadi',
+            'tanggal_gabung' => today()->subMonths(3),
             'status_verifikasi' => Warga::STATUS_TERVERIFIKASI,
         ]);
 
@@ -79,6 +88,15 @@ class DatabaseSeeder extends Seeder
             'nama' => 'Siti Rahma',
             'no_hp' => '081234567891',
             'alamat' => 'Blok B No. 7, RT 001, RW 002',
+            'blok' => 'B',
+            'nomor_rumah' => '7',
+            'rt' => '001',
+            'rw' => '002',
+            'kelurahan' => 'Baloi Permai',
+            'kecamatan' => 'Batam Kota',
+            'kota' => 'Batam',
+            'status_tempat_tinggal' => 'Rumah Kontrakan',
+            'tanggal_gabung' => today(),
             'status_verifikasi' => Warga::STATUS_MENUNGGU,
         ]);
 

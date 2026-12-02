@@ -6,8 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\Warga;
-use App\Services\SaldoService;
+use App\Services\WargaProfileService;
 use App\Support\DatabaseError;
+use App\Support\PhoneNumber;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function __construct(private SaldoService $saldo) {}
+    public function __construct(private WargaProfileService $profile) {}
 
     /**
      * POST /api/warga/register
@@ -43,6 +44,9 @@ class AuthController extends Controller
             'nomor_rumah' => ['nullable', 'string', 'max:10'],
             'rt' => ['nullable', 'string', 'max:5'],
             'rw' => ['nullable', 'string', 'max:5'],
+            'kelurahan' => ['nullable', 'string', 'max:100'],
+            'kecamatan' => ['nullable', 'string', 'max:100'],
+            'kota' => ['nullable', 'string', 'max:100'],
             'status_tempat_tinggal' => ['nullable', 'string', 'max:50'],
             'keterangan_tempat_tinggal' => ['nullable', 'string', 'max:255'],
             'detail_tempat_tinggal' => ['nullable', 'string', 'max:255'],
@@ -51,16 +55,26 @@ class AuthController extends Controller
             'password.regex' => 'Kata sandi harus mengandung huruf dan angka.',
         ]);
 
-        $noHp = trim((string) ($data['no_hp'] ?? $data['whatsapp'] ?? ''));
+        $noHp = PhoneNumber::normalize((string) ($data['no_hp'] ?? $data['whatsapp'] ?? ''));
         if ($noHp === '') {
             throw ValidationException::withMessages([
                 'whatsapp' => ['Nomor WhatsApp wajib diisi.'],
             ]);
         }
 
-        $username = trim((string) ($data['username'] ?? $noHp));
+        if (! PhoneNumber::isValidMobile($noHp)) {
+            throw ValidationException::withMessages([
+                'whatsapp' => ['Format nomor WhatsApp tidak valid.'],
+            ]);
+        }
 
-        if (User::where('username', $username)->exists()) {
+        $usernameInput = trim((string) ($data['username'] ?? ''));
+        $username = $usernameInput !== '' ? $usernameInput : $noHp;
+        $usernameCheck = PhoneNumber::isPhoneLike($username)
+            ? PhoneNumber::normalize($username)
+            : $username;
+
+        if (User::where('username', $usernameCheck)->exists()) {
             throw ValidationException::withMessages([
                 'username' => ['Username atau nomor WhatsApp sudah terdaftar.'],
             ]);
@@ -85,9 +99,9 @@ class AuthController extends Controller
         }
 
         try {
-            $user = DB::transaction(function () use ($data, $username, $noHp, $alamat) {
+            $user = DB::transaction(function () use ($data, $usernameCheck, $noHp, $alamat) {
                 $user = User::create([
-                    'username' => $username,
+                    'username' => $usernameCheck,
                     'password' => $data['password'],
                     'role' => 'warga',
                     'status' => 'aktif',
@@ -98,6 +112,17 @@ class AuthController extends Controller
                     'nama' => $data['nama'],
                     'no_hp' => $noHp,
                     'alamat' => $alamat,
+                    'blok' => $data['blok'] ?? null,
+                    'nomor_rumah' => $data['nomor_rumah'] ?? null,
+                    'rt' => $data['rt'] ?? null,
+                    'rw' => $data['rw'] ?? null,
+                    'kelurahan' => $data['kelurahan'] ?? 'Baloi Permai',
+                    'kecamatan' => $data['kecamatan'] ?? 'Batam Kota',
+                    'kota' => $data['kota'] ?? 'Batam',
+                    'status_tempat_tinggal' => $data['status_tempat_tinggal'] ?? null,
+                    'keterangan_tempat_tinggal' => $data['keterangan_tempat_tinggal'] ?? null,
+                    'detail_tempat_tinggal' => $data['detail_tempat_tinggal'] ?? null,
+                    'tanggal_gabung' => today(),
                     'status_verifikasi' => Warga::STATUS_MENUNGGU,
                 ]);
 
@@ -113,10 +138,21 @@ class AuthController extends Controller
 
         $token = $user->createToken('flutter-app')->plainTextToken;
 
+        AuditLog::record(
+            action: 'register',
+            objectType: 'user',
+            objectId: (string) $user->id_user,
+            newValues: ['role' => 'warga', 'status' => 'menunggu'],
+            result: 'success',
+            httpStatus: 201,
+            actorUserId: $user->id_user,
+            actorRole: 'warga',
+        );
+
         return response()->json([
             'message' => 'Registrasi berhasil, menunggu verifikasi pengurus.',
             'token' => $token,
-            'data' => $this->userPayload($user->fresh()),
+            'data' => $this->profile->forUser($user->fresh()),
         ], 201);
     }
 
@@ -136,26 +172,52 @@ class AuthController extends Controller
             ]);
         }
 
-        $user = User::where('username', $identity)->first();
+        $kandidat = array_values(array_unique(array_filter([
+            $identity,
+            PhoneNumber::isPhoneLike($identity) ? PhoneNumber::normalize($identity) : null,
+        ])));
+
+        $user = User::whereIn('username', $kandidat)->first();
 
         // Nomor HP juga boleh dipakai jika username berbeda.
         if (! $user) {
-            $warga = Warga::with('user')->where('no_hp', $identity)->first();
+            $warga = Warga::with('user')->whereIn('no_hp', $kandidat)->first();
             $user = $warga?->user;
         }
 
         if (! $user || ! Hash::check($data['password'], $user->password)) {
+            AuditLog::record(
+                action: 'login_failed',
+                objectType: 'auth',
+                objectId: PhoneNumber::isPhoneLike($identity)
+                    ? PhoneNumber::mask($identity)
+                    : $identity,
+                result: 'failed',
+                httpStatus: 401,
+            );
+
             throw ValidationException::withMessages([
                 'username' => ['Nomor WhatsApp/Username atau kata sandi salah.'],
             ]);
         }
 
         if (! $user->isActive()) {
+            AuditLog::record(
+                action: 'login_denied',
+                objectType: 'user',
+                objectId: (string) $user->id_user,
+                result: 'denied',
+                httpStatus: 403,
+                actorUserId: $user->id_user,
+                actorRole: $user->role,
+            );
+
             throw ValidationException::withMessages([
                 'username' => ['Akun ini sedang dinonaktifkan.'],
             ]);
         }
 
+        // Jaga satu sesi aktif per perangkat/aplikasi.
         $user->tokens()->delete();
         $token = $user->createToken('flutter-app')->plainTextToken;
 
@@ -174,14 +236,14 @@ class AuthController extends Controller
             'message' => 'Login berhasil',
             'token' => $token,
             'role' => $user->role,
-            'data' => $this->userPayload($user->fresh()),
+            'data' => $this->profile->forUser($user->fresh()),
         ]);
     }
 
     public function me(Request $request): JsonResponse
     {
         return response()->json([
-            'data' => $this->userPayload($request->user()),
+            'data' => $this->profile->forUser($request->user()),
         ]);
     }
 
@@ -238,45 +300,9 @@ class AuthController extends Controller
         ]);
     }
 
-    private function userPayload(User $user): array
-    {
-        $user->loadMissing(['warga.saldo', 'pengurus', 'ubs']);
-
-        $payload = [
-            'id' => (int) $user->id_user,
-            'id_user' => (int) $user->id_user,
-            'username' => $user->username,
-            'role' => $user->role,
-            'status' => $user->status,
-            'nama' => $user->username,
-            'whatsapp' => null,
-            'no_hp' => null,
-            'alamat' => null,
-            'status_verifikasi' => null,
-            'saldo' => 0,
-            'saldo_tersedia' => 0,
-        ];
-
-        if ($user->role === 'warga' && $user->warga) {
-            $w = $user->warga;
-            $saldo = $this->saldo->forWarga($w);
-
-            $payload = array_merge($payload, [
-                'nama' => $w->nama,
-                'whatsapp' => $w->no_hp,
-                'no_hp' => $w->no_hp,
-                'alamat' => $w->alamat,
-                'status_verifikasi' => $w->status_verifikasi,
-            ], $saldo);
-        } elseif ($user->role === 'pengurus' && $user->pengurus) {
-            $payload['nama'] = $user->pengurus->nama;
-        } elseif ($user->role === 'ubs' && $user->ubs) {
-            $payload['nama'] = $user->ubs->nama;
-        }
-
-        return $payload;
-    }
-
+    /**
+     * @return array<string, mixed>
+     */
     private function wargaPayload(Warga $w): array
     {
         return [
@@ -287,9 +313,20 @@ class AuthController extends Controller
             'nama' => $w->nama,
             'whatsapp' => $w->no_hp,
             'no_hp' => $w->no_hp,
-            'alamat' => $w->alamat,
+            'alamat' => $this->profile->alamatLengkap($w),
+            'blok' => $w->blok,
+            'nomor_rumah' => $w->nomor_rumah,
+            'rt' => $w->rt,
+            'rw' => $w->rw,
+            'kelurahan' => $w->kelurahan,
+            'kecamatan' => $w->kecamatan,
+            'kota' => $w->kota,
+            'status_tempat_tinggal' => $w->status_tempat_tinggal,
+            'keterangan_tempat_tinggal' => $w->keterangan_tempat_tinggal,
+            'detail_tempat_tinggal' => $w->detail_tempat_tinggal,
             'status_verifikasi' => $w->status_verifikasi,
-            'created_at' => null,
+            'tanggal_gabung' => $w->tanggal_gabung?->toDateString(),
+            'created_at' => $w->tanggal_gabung?->toIso8601String(),
         ];
     }
 }

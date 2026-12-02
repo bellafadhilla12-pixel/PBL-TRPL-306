@@ -463,7 +463,7 @@ CREATE TABLE `migrations` (
 
 LOCK TABLES `migrations` WRITE;
 /*!40000 ALTER TABLE `migrations` DISABLE KEYS */;
-INSERT INTO `migrations` VALUES (1,'2026_10_27_194914_create_personal_access_tokens_table',1),(2,'2026_10_28_000001_encrypt_sensitive_columns',2);
+INSERT INTO `migrations` VALUES (1,'2026_10_27_194914_create_personal_access_tokens_table',1),(2,'2026_10_28_000001_encrypt_sensitive_columns',2),(3,'2026_12_02_080612_create_edukasi_table',3),(4,'2026_12_03_012254_add_profile_fields_to_warga_table',4),(5,'2026_12_03_012256_add_otp_metadata_to_password_reset_tokens',4);
 /*!40000 ALTER TABLE `migrations` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -477,12 +477,17 @@ DROP TABLE IF EXISTS `password_reset_tokens`;
 CREATE TABLE `password_reset_tokens` (
   `id_token` int NOT NULL AUTO_INCREMENT,
   `id_user` int NOT NULL,
+  `purpose` varchar(30) NOT NULL DEFAULT 'reset_password',
+  `destination` varchar(20) DEFAULT NULL,
+  `attempts` tinyint unsigned NOT NULL DEFAULT '0',
+  `last_attempt_at` timestamp NULL DEFAULT NULL,
   `token` varchar(255) NOT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `used_at` timestamp NULL DEFAULT NULL,
   `expires_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id_token`),
   KEY `id_user` (`id_user`),
+  KEY `prt_user_purpose_index` (`id_user`,`purpose`),
   CONSTRAINT `password_reset_tokens_ibfk_1` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1134,6 +1139,17 @@ CREATE TABLE `warga` (
   `nama` varchar(150) NOT NULL,
   `no_hp` varchar(20) NOT NULL,
   `alamat` text NOT NULL,
+  `blok` varchar(10) DEFAULT NULL,
+  `nomor_rumah` varchar(10) DEFAULT NULL,
+  `rt` varchar(5) DEFAULT NULL,
+  `rw` varchar(5) DEFAULT NULL,
+  `kelurahan` varchar(100) DEFAULT NULL,
+  `kecamatan` varchar(100) DEFAULT NULL,
+  `kota` varchar(100) DEFAULT NULL,
+  `status_tempat_tinggal` varchar(50) DEFAULT NULL,
+  `keterangan_tempat_tinggal` text,
+  `detail_tempat_tinggal` text,
+  `tanggal_gabung` date DEFAULT NULL,
   `status_verifikasi` enum('menunggu','terverifikasi','ditolak') DEFAULT 'menunggu',
   PRIMARY KEY (`id_warga`),
   UNIQUE KEY `id_user` (`id_user`),
@@ -1148,7 +1164,7 @@ CREATE TABLE `warga` (
 
 LOCK TABLES `warga` WRITE;
 /*!40000 ALTER TABLE `warga` DISABLE KEYS */;
-INSERT INTO `warga` VALUES (1,3,'Warga Uji','081234567890','eyJpdiI6IlYwYnhzbnZtMlAxTjVZbGpxb05lamc9PSIsInZhbHVlIjoiZkw1ajhDWDJkcjZzNi9ZWTlSMzBUS2FmNE5VdHdqZjRFem5ibDhrS3hyVT0iLCJtYWMiOiI3YjE2Yjk5ODM3MmNjNGUwNDdkNWNjYjU4OWZmYTFiNTdmZTg1NTdmYWYxNTEzMGQwYzI2M2UzNjUxMGJjMmYwIiwidGFnIjoiIn0=','terverifikasi'),(2,4,'Siti Rahma','081234567891','eyJpdiI6IjBDcXRNb1VVOERCRVlnVGVEeE53NXc9PSIsInZhbHVlIjoic2pxSEtFYWpodDRvZElQLzE3alZSTHR4OUxzaUgzR1greFgydVJKd1JhZz0iLCJtYWMiOiI0NjYyYWQyM2FhYjk5NTBlZTlhMTBkYjgzOTYwNzZlMzRlNTg4ZDk4YmRjMGQwYjA2MDhkMzY4M2JlOTQ5MmRhIiwidGFnIjoiIn0=','menunggu');
+INSERT INTO `warga` VALUES (1,3,'Warga Uji','081234567890','eyJpdiI6IlYwYnhzbnZtMlAxTjVZbGpxb05lamc9PSIsInZhbHVlIjoiZkw1ajhDWDJkcjZzNi9ZWTlSMzBUS2FmNE5VdHdqZjRFem5ibDhrS3hyVT0iLCJtYWMiOiI3YjE2Yjk5ODM3MmNjNGUwNDdkNWNjYjU4OWZmYTFiNTdmZTg1NTdmYWYxNTEzMGQwYzI2M2UzNjUxMGJjMmYwIiwidGFnIjoiIn0=','A','12','001','002','Baloi Permai','Batam Kota','Batam','Rumah Pribadi',NULL,NULL,'2026-11-26','terverifikasi'),(2,4,'Siti Rahma','081234567891','eyJpdiI6IjBDcXRNb1VVOERCRVlnVGVEeE53NXc9PSIsInZhbHVlIjoic2pxSEtFYWpodDRvZElQLzE3alZSTHR4OUxzaUgzR1greFgydVJKd1JhZz0iLCJtYWMiOiI0NjYyYWQyM2FhYjk5NTBlZTlhMTBkYjgzOTYwNzZlMzRlNTg4ZDk4YmRjMGQwYjA2MDhkMzY4M2JlOTQ5MmRhIiwidGFnIjoiIn0=','B','7','001','002','Baloi Permai','Batam Kota','Batam','Rumah Kontrakan',NULL,NULL,'2026-12-03','menunggu');
 /*!40000 ALTER TABLE `warga` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!50003 SET @saved_cs_client      = @@character_set_client */ ;

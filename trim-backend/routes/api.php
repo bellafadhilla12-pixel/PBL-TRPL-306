@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\JadwalController;
 use App\Http\Controllers\Api\KatalogController;
 use App\Http\Controllers\Api\PasswordResetController;
 use App\Http\Controllers\Api\PengumumanController;
+use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\RekapController;
 use App\Http\Controllers\Api\TransaksiController;
 use Illuminate\Support\Facades\Route;
@@ -49,6 +50,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
+    // Profil warga + ganti nomor WhatsApp (OTP).
+    Route::get('/profile', [ProfileController::class, 'show']);
+    Route::post('/profile/whatsapp/request', [ProfileController::class, 'requestWhatsappChange'])
+        ->middleware('throttle:5,1');
+    Route::patch('/profile/whatsapp', [ProfileController::class, 'confirmWhatsappChange'])
+        ->middleware('throttle:10,1');
+
     // Warga
     Route::get('/antrean/saya', [AntreanController::class, 'mine']);
     Route::post('/antrean', [AntreanController::class, 'store']);
@@ -83,6 +91,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::get('/antrean', [AntreanController::class, 'index']);
         Route::patch('/antrean/{antrian}/status', [AntreanController::class, 'updateStatus']);
+
+        Route::get('/warga/{warga}/saldo', [DompetController::class, 'saldoWarga']);
 
         Route::post('/katalog', [KatalogController::class, 'store']);
         Route::patch('/katalog/{katalog}', [KatalogController::class, 'update']);

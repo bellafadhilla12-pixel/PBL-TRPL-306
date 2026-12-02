@@ -132,7 +132,23 @@ class ApiClient {
   }
 
   static Future<ApiResponse> me() => get('/me');
+  static Future<ApiResponse> profile() => get('/profile');
   static Future<ApiResponse> logout() => post('/logout');
+
+  static Future<ApiResponse> requestPhoneChange(String noHp) {
+    return post('/profile/whatsapp/request', {'no_hp': noHp});
+  }
+
+  static Future<ApiResponse> saldoWarga(int idWarga) {
+    return get('/warga/$idWarga/saldo');
+  }
+
+  static Future<ApiResponse> confirmPhoneChange({
+    required String noHp,
+    required String code,
+  }) {
+    return patch('/profile/whatsapp', {'no_hp': noHp, 'code': code});
+  }
 
   static Future<ApiResponse> lupaSandi(String username) {
     return post('/password/forgot', {'username': username});
@@ -263,8 +279,13 @@ class ApiClient {
   static Future<ApiResponse> ajukanPencairan({
     required num nominal,
     String? catatan,
+    int? jadwalId,
   }) {
-    return post('/pencairan', {'nominal': nominal, 'catatan': ?catatan});
+    return post('/pencairan', {
+      'nominal': nominal,
+      'catatan': ?catatan,
+      'id_jadwal_pencairan': ?jadwalId,
+    });
   }
 
   // -------------------------------------------------------------------
