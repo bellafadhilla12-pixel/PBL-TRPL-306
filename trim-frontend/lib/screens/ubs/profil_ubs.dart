@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/api_client.dart';
 import '../pengurus/login_pengurus_screen.dart';
 import 'rekap_ubs_screen.dart';
 
@@ -15,7 +16,34 @@ class _ProfileUbsState extends State<ProfileUbs> {
   static const Color green = Color(0xFF08785F);
   static const Color background = Color(0xFFF1F0EA);
 
-  String nomorWhatsApp = '0845-7865-0934';
+  String nomorWhatsApp = '-';
+  String namaUbs = 'UBS';
+  bool punyaWhatsapp = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _muatProfil();
+  }
+
+  Future<void> _muatProfil() async {
+    final res = await ApiClient.profile();
+    if (!mounted || !res.isSuccess) return;
+
+    final data = res.data;
+    if (data == null) return;
+
+    final nama = data['nama']?.toString().trim() ?? '';
+    final user = data['username']?.toString().trim() ?? '';
+    final wa = (data['whatsapp'] ?? data['no_hp'])?.toString().trim() ?? '';
+    final adaWa = wa.isNotEmpty && wa != '-';
+
+    setState(() {
+      if (nama.isNotEmpty) namaUbs = nama;
+      punyaWhatsapp = adaWa;
+      nomorWhatsApp = adaWa ? wa : (user.isEmpty ? '-' : user);
+    });
+  }
 
   void bukaWhatsApp() {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -92,20 +120,20 @@ class _ProfileUbsState extends State<ProfileUbs> {
                 ),
               ),
               const SizedBox(height: 16),
-              const Text.rich(
+              Text.rich(
                 TextSpan(
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 13,
                     height: 1.4,
                     color: Colors.black87,
                   ),
                   children: [
-                    TextSpan(text: 'Sesi akun UBS '),
+                    const TextSpan(text: 'Sesi akun UBS '),
                     TextSpan(
-                      text: 'Bpk. H. Rahmat Hidayat, S.T',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      text: namaUbs,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    TextSpan(
+                    const TextSpan(
                       text: ' akan diakhiri. Anda perlu masuk kembali untuk mengakses rekap bank sampah.',
                     ),
                   ],
@@ -139,9 +167,13 @@ class _ProfileUbsState extends State<ProfileUbs> {
                   const SizedBox(width: 50),
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: () {
+                      onPressed: () async {
                         Navigator.pop(dialogContext);
 
+                        await ApiClient.logout();
+                        ApiClient.clearSession();
+
+                        if (!mounted) return;
                         Navigator.pushAndRemoveUntil(
                           context,
                           MaterialPageRoute(
@@ -207,10 +239,7 @@ class _ProfileUbsState extends State<ProfileUbs> {
       body: SafeArea(
         bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 20,
-            vertical: 15,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -230,10 +259,7 @@ class _ProfileUbsState extends State<ProfileUbs> {
                 child: Text(
                   'Dinas Lingkungan Hidup & Kebersihan Kota Batam',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 9,
-                    color: Colors.grey,
-                  ),
+                  style: TextStyle(fontSize: 9, color: Colors.grey),
                 ),
               ),
               const SizedBox(height: 20),
@@ -317,25 +343,25 @@ class _ProfileUbsState extends State<ProfileUbs> {
             ),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Bpk. H. Rahmat Hidayat, S.T',
-                  style: TextStyle(
+                  namaUbs,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                SizedBox(height: 3),
-                Text(
+                const SizedBox(height: 3),
+                const Text(
                   'Koordinator Utama Unit Bank Sampah (UBS)',
                   style: TextStyle(color: Colors.white, fontSize: 10),
                 ),
-                SizedBox(height: 4),
-                Text(
+                const SizedBox(height: 4),
+                const Text(
                   'Pusat Pengelolaan & Logistik Batam Kota',
                   style: TextStyle(color: Colors.white70, fontSize: 9),
                 ),
@@ -410,16 +436,19 @@ class _ProfileUbsState extends State<ProfileUbs> {
             ),
           ),
           const SizedBox(height: 12),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Nomor WhatsApp Pendaftar',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                punyaWhatsapp ? 'Nomor WhatsApp Pendaftar' : 'Username Akun',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               Text(
-                'Aktif & Terverifikasi',
-                style: TextStyle(
+                punyaWhatsapp ? 'Aktif & Terverifikasi' : 'Akun UBS',
+                style: const TextStyle(
                   color: Color(0xFF668A36),
                   fontSize: 9,
                   fontWeight: FontWeight.bold,
@@ -457,19 +486,23 @@ class _ProfileUbsState extends State<ProfileUbs> {
                     ),
                   ),
                 ),
-                TextButton(
-                  onPressed: ubahNomorWhatsApp,
-                  style: TextButton.styleFrom(
-                    foregroundColor: green,
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                if (punyaWhatsapp)
+                  TextButton(
+                    onPressed: ubahNomorWhatsApp,
+                    style: TextButton.styleFrom(
+                      foregroundColor: green,
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      'Ubah',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                      ),
+                    ),
                   ),
-                  child: const Text(
-                    'Ubah',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-                  ),
-                ),
               ],
             ),
           ),
@@ -635,43 +668,39 @@ class _ProfileUbsState extends State<ProfileUbs> {
     );
   }
 
- Widget bottomNavigation() {
-  return BottomNavigationBar(
-    currentIndex: 1,
-    type: BottomNavigationBarType.fixed,
-    backgroundColor: const Color(0xFFF8FCFA),
-    selectedItemColor: const Color(0xFF0F6E56),
-    unselectedItemColor: Colors.black45,
-    selectedFontSize: 9.5,
-    unselectedFontSize: 9.5,
-    selectedLabelStyle: const TextStyle(
-      fontWeight: FontWeight.w700,
-    ),
-    elevation: 8,
-    onTap: (index) {
-      if (index == 0) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => const RekapUbsScreen(),
-          ),
-        );
-      }
-    },
-    items: const [
-      BottomNavigationBarItem(
-        icon: Icon(Icons.receipt_long_outlined),
-        activeIcon: Icon(Icons.receipt_long),
-        label: 'Rekap',
-      ),
-      BottomNavigationBarItem(
-        icon: Icon(Icons.person_outline),
-        activeIcon: Icon(Icons.person),
-        label: 'UBS',
-      ),
-    ],
-  );
-}
+  Widget bottomNavigation() {
+    return BottomNavigationBar(
+      currentIndex: 1,
+      type: BottomNavigationBarType.fixed,
+      backgroundColor: const Color(0xFFF8FCFA),
+      selectedItemColor: const Color(0xFF0F6E56),
+      unselectedItemColor: Colors.black45,
+      selectedFontSize: 9.5,
+      unselectedFontSize: 9.5,
+      selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
+      elevation: 8,
+      onTap: (index) {
+        if (index == 0) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (context) => const RekapUbsScreen()),
+          );
+        }
+      },
+      items: const [
+        BottomNavigationBarItem(
+          icon: Icon(Icons.receipt_long_outlined),
+          activeIcon: Icon(Icons.receipt_long),
+          label: 'Rekap',
+        ),
+        BottomNavigationBarItem(
+          icon: Icon(Icons.person_outline),
+          activeIcon: Icon(Icons.person),
+          label: 'UBS',
+        ),
+      ],
+    );
+  }
 
   Widget navigationItem(IconData icon, String label, VoidCallback onTap) {
     return InkWell(

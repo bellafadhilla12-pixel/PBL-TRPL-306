@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/api_client.dart';
 import 'rekap_gabungan_screen.dart';
 import 'kelola_gabungan_screen.dart';
 import 'login_pengurus_screen.dart';
 import 'verifikasi_warga_screen.dart';
 import 'kelola_antrian_pengumuman_screen.dart';
 
-class ProfilPengurusScreen extends StatelessWidget {
+class ProfilPengurusScreen extends StatefulWidget {
   const ProfilPengurusScreen({super.key});
 
   static const Color darkGreen = Color(0xFF0F6E56);
@@ -28,10 +29,63 @@ class ProfilPengurusScreen extends StatelessWidget {
     'Pengurus',
   ];
 
-  // Nomor WhatsApp pengurus (disimpan di memori selama aplikasi berjalan)
-  static final ValueNotifier<String> _nomorWa = ValueNotifier<String>(
-    '0834-0968-5634',
-  );
+  @override
+  State<ProfilPengurusScreen> createState() => _ProfilPengurusScreenState();
+}
+
+class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
+  static const Color darkGreen = ProfilPengurusScreen.darkGreen;
+  static const Color lime = ProfilPengurusScreen.lime;
+  static const Color background = ProfilPengurusScreen.background;
+  static const Color cardWhite = ProfilPengurusScreen.cardWhite;
+  static const Color greyTile = ProfilPengurusScreen.greyTile;
+  static const Color greyText = ProfilPengurusScreen.greyText;
+  static const Color merah = ProfilPengurusScreen.merah;
+  static const List<String> _labelNav = ProfilPengurusScreen._labelNav;
+
+  final ValueNotifier<String> _nomorWa = ValueNotifier<String>('-');
+
+  String _nama = 'Pengurus';
+  String? _whatsapp;
+
+  @override
+  void initState() {
+    super.initState();
+    _muatProfil();
+  }
+
+  Future<void> _muatProfil() async {
+    final res = await ApiClient.profile();
+    if (!mounted || !res.isSuccess) return;
+
+    final data = res.data;
+    if (data == null) return;
+
+    final nama = data['nama']?.toString().trim() ?? '';
+    final username = data['username']?.toString().trim() ?? '';
+    final wa = (data['whatsapp'] ?? data['no_hp'])?.toString().trim() ?? '';
+    final adaWa = wa.isNotEmpty && wa != '-';
+
+    setState(() {
+      if (nama.isNotEmpty) _nama = nama;
+      _whatsapp = adaWa ? wa : null;
+      _nomorWa.value = adaWa ? wa : (username.isEmpty ? '-' : username);
+    });
+  }
+
+  String get _inisial {
+    final bagian = _nama
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (bagian.isEmpty) return 'P';
+    if (bagian.length == 1) {
+      final kata = bagian.first;
+      return (kata.length >= 2 ? kata.substring(0, 2) : kata).toUpperCase();
+    }
+    return '${bagian.first[0]}${bagian[1][0]}'.toUpperCase();
+  }
 
   List<BoxShadow> _shadow([double alpha = 0.12]) => [
     BoxShadow(
@@ -51,7 +105,7 @@ class ProfilPengurusScreen extends StatelessWidget {
 
     if (hasil == null) return;
 
-    // TODO: Kirim kode OTP ke nomor baru & simpan ke Firebase bila sudah dipakai.
+    // Perubahan nomor pengurus diproses admin; UI menyimpan sementara.
     _nomorWa.value = hasil;
 
     if (context.mounted) {
@@ -62,7 +116,11 @@ class ProfilPengurusScreen extends StatelessWidget {
   }
 
   // ====== LOGOUT ======
-  void _keluar(BuildContext context) {
+  Future<void> _keluar(BuildContext context) async {
+    await ApiClient.logout();
+    ApiClient.clearSession();
+
+    if (!context.mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (context) => const LoginScreenPengurus()),
@@ -111,20 +169,20 @@ class ProfilPengurusScreen extends StatelessWidget {
               const SizedBox(height: 16),
 
               // Teks dengan nama dicetak tebal
-              const Text.rich(
+              Text.rich(
                 TextSpan(
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 13,
                     height: 1.4,
                     color: Colors.black87,
                   ),
                   children: [
-                    TextSpan(text: 'Sesi akun pengurus '),
+                    const TextSpan(text: 'Sesi akun pengurus '),
                     TextSpan(
-                      text: 'Gunawan Santoso',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                      text: _nama,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    TextSpan(
+                    const TextSpan(
                       text: ' akan diakhiri. Anda perlu masuk kembali untuk mengelola bank sampah.',
                     ),
                   ],
@@ -301,9 +359,9 @@ class ProfilPengurusScreen extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           // Ganti dengan foto: ClipOval(child: Image.asset('assets/images/pengurus.png', fit: BoxFit.cover))
-          child: const Text(
-            'GS',
-            style: TextStyle(
+          child: Text(
+            _inisial,
+            style: const TextStyle(
               color: darkGreen,
               fontSize: 22,
               fontWeight: FontWeight.bold,
@@ -311,25 +369,25 @@ class ProfilPengurusScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 16),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Gunawan Santoso',
-                style: TextStyle(
+                _nama,
+                style: const TextStyle(
                   color: Colors.white,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-              SizedBox(height: 2),
-              Text(
+              const SizedBox(height: 2),
+              const Text(
                 'Koordinator Unit Posko RW 08',
                 style: TextStyle(color: Colors.white, fontSize: 13.5),
               ),
-              SizedBox(height: 2),
-              Text(
+              const SizedBox(height: 2),
+              const Text(
                 'Bank Sampah Plamo Garden Batam',
                 style: TextStyle(
                   color: Colors.white,
@@ -420,16 +478,16 @@ class ProfilPengurusScreen extends StatelessWidget {
         const SizedBox(height: 14),
 
         // Label nomor
-        const Row(
+        Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              'Nomor WhatsApp Terdaftar',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              _whatsapp != null ? 'Nomor WhatsApp Terdaftar' : 'Username Akun',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
             ),
             Text(
-              'Aktif & Terverifikasi',
-              style: TextStyle(
+              _whatsapp != null ? 'Aktif & Terverifikasi' : 'Akun Pengurus',
+              style: const TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.bold,
                 color: darkGreen,
@@ -463,21 +521,22 @@ class ProfilPengurusScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _ubahNomor(context),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  child: Text(
-                    'Ubah',
-                    style: TextStyle(
-                      color: darkGreen,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
+              if (_whatsapp != null)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _ubahNomor(context),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Text(
+                      'Ubah',
+                      style: TextStyle(
+                        color: darkGreen,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

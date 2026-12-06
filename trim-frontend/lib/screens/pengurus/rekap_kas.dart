@@ -178,7 +178,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
                       child: ElevatedButton.icon(
                         onPressed: tambahPencairan,
                         icon: const Icon(Icons.add),
-                        label: const Text('Simulasi Persetujuan Pencairan'),
+                        label: const Text('Kelola Pengajuan Pencairan'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: kasGreen,
                           foregroundColor: Colors.white,
