@@ -135,6 +135,11 @@ class ApiClient {
   static Future<ApiResponse> profile() => get('/profile');
   static Future<ApiResponse> logout() => post('/logout');
 
+  /// Konfirmasi warga sudah bergabung ke grup WhatsApp resmi.
+  static Future<ApiResponse> joinWhatsappGroup() {
+    return post('/warga/whatsapp-group/join');
+  }
+
   static Future<ApiResponse> requestPhoneChange(String noHp) {
     return post('/profile/whatsapp/request', {'no_hp': noHp});
   }

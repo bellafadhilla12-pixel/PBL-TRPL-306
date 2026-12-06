@@ -38,6 +38,7 @@ class Warga extends Model
         'detail_tempat_tinggal',
         'tanggal_gabung',
         'status_verifikasi',
+        'whatsapp_group_joined_at',
     ];
 
     protected function casts(): array
@@ -48,6 +49,7 @@ class Warga extends Model
             'keterangan_tempat_tinggal' => 'encrypted',
             'detail_tempat_tinggal' => 'encrypted',
             'tanggal_gabung' => 'date',
+            'whatsapp_group_joined_at' => 'datetime',
         ];
     }
 
@@ -86,5 +88,10 @@ class Warga extends Model
     public function terverifikasi(): bool
     {
         return $this->status_verifikasi === self::STATUS_TERVERIFIKASI;
+    }
+
+    public function sudahGabungGrup(): bool
+    {
+        return $this->whatsapp_group_joined_at !== null;
     }
 }

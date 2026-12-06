@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Middleware\AuditRequest;
+use App\Http\Middleware\EnsureWargaVerified;
+use App\Http\Middleware\EnsureWhatsappGroupJoined;
+use App\Http\Middleware\RoleMiddleware;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -14,11 +18,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'role' => \App\Http\Middleware\RoleMiddleware::class,
+            'role' => RoleMiddleware::class,
+            'warga.verified' => EnsureWargaVerified::class,
+            'warga.group' => EnsureWhatsappGroupJoined::class,
         ]);
 
         $middleware->api(append: [
-            \App\Http\Middleware\AuditRequest::class,
+            AuditRequest::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

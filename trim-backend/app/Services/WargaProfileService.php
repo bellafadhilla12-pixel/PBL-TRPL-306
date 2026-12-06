@@ -45,6 +45,9 @@ class WargaProfileService
             'detail_tempat_tinggal' => null,
             'status_verifikasi' => null,
             'tanggal_gabung' => null,
+            'whatsapp_group_link' => null,
+            'whatsapp_group_joined' => false,
+            'whatsapp_group_joined_at' => null,
             'lama_gabung_bulan' => 0,
             'total_setoran' => 0,
             'total_berat_kg' => 0,
@@ -97,6 +100,9 @@ class WargaProfileService
             'detail_tempat_tinggal' => $warga->detail_tempat_tinggal,
             'status_verifikasi' => $warga->status_verifikasi,
             'tanggal_gabung' => $tanggalGabung?->toDateString(),
+            'whatsapp_group_link' => config('services.whatsapp.group_invite_url'),
+            'whatsapp_group_joined' => $warga->sudahGabungGrup(),
+            'whatsapp_group_joined_at' => $warga->whatsapp_group_joined_at?->toIso8601String(),
             'lama_gabung_bulan' => $tanggalGabung
                 ? max(0, (int) $tanggalGabung->startOfDay()->diffInMonths(Carbon::today()))
                 : 0,

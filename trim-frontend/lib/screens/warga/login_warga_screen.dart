@@ -1,15 +1,29 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../services/api_client.dart';
 import '../../services/profile_store.dart';
 import '../pengurus/verifikasi_warga_screen.dart';
 import '../ubs/profil_ubs.dart';
+import 'beranda_warga_screen.dart';
 import 'lupa_sandi_screen.dart';
 import 'registrasi_warga_screen.dart';
 import 'whatsapp_gate_page.dart';
 
 class LoginScreenWarga extends StatefulWidget {
-  const LoginScreenWarga({super.key});
+  const LoginScreenWarga({
+    super.key,
+    this.initialIdentity,
+    this.initialPassword,
+    this.autoLogin = false,
+  });
+
+  /// Dipakai setelah registrasi agar warga langsung melihat status
+  /// "menunggu verifikasi" tanpa mengetik ulang kredensial.
+  final String? initialIdentity;
+  final String? initialPassword;
+  final bool autoLogin;
 
   @override
   State<LoginScreenWarga> createState() => _LoginScreenWargaState();
@@ -25,6 +39,22 @@ class _LoginScreenWargaState extends State<LoginScreenWarga> {
   static const Color darkGreen = Color(0xFF0F6E56);
   static const Color lightMint = Color(0xFFB8E0D2);
   static const Color creamBg = Color(0xFFF3F1E9);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialIdentity != null) {
+      _identityController.text = widget.initialIdentity!;
+    }
+    if (widget.initialPassword != null) {
+      _passwordController.text = widget.initialPassword!;
+    }
+    if (widget.autoLogin) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleLogin();
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -57,12 +87,59 @@ class _LoginScreenWargaState extends State<LoginScreenWarga> {
 
       final role = res.body['role']?.toString() ?? 'warga';
 
+      // Hindari data profil pengguna sebelumnya ikut terbawa.
       ProfileStore.clear();
-      if (role == 'warga') {
-        await ProfileStore.load();
-      }
 
-      if (!mounted) return;
+      if (role == 'warga') {
+        final status =
+            res.body['status_verifikasi']?.toString() ??
+            res.data?['status_verifikasi']?.toString();
+        final verified =
+            res.body['verified'] == true || status == 'terverifikasi';
+
+        if (!verified) {
+          setState(() => _isLoading = false);
+
+          final hasil = await showDialog<_StatusDialogResult>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) =>
+                _StatusVerifikasiDialog(ditolak: status == 'ditolak'),
+          );
+
+          // Setelah verifikasi, warga diminta login ulang sesuai alur.
+          try {
+            await ApiClient.logout();
+          } catch (_) {
+            // Token mungkin sudah tidak berlaku; sesi lokal tetap dibersihkan.
+          }
+          ApiClient.clearSession();
+          ProfileStore.clear();
+
+          if (!mounted) return;
+          if (hasil == _StatusDialogResult.terverifikasi) {
+            _showMessage('Akun sudah diverifikasi. Silakan login kembali.');
+          }
+          return;
+        }
+
+        await ProfileStore.load();
+        if (!mounted) return;
+
+        final sudahGabung =
+            res.body['whatsapp_group_joined'] == true ||
+            ProfileStore.value?.whatsappGroupJoined == true;
+
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => sudahGabung
+                ? const BerandaWargaScreen()
+                : const WhatsAppGatePage(),
+          ),
+        );
+        return;
+      }
 
       switch (role) {
         case 'pengurus':
@@ -329,6 +406,212 @@ class _LoginScreenWargaState extends State<LoginScreenWarga> {
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(vertical: 12),
         ),
+      ),
+    );
+  }
+}
+
+enum _StatusDialogResult { terverifikasi, batal }
+
+/// Popup permanen selama akun warga menunggu verifikasi pengurus.
+/// Status dipantau lewat /me setiap 5 detik; setelah terverifikasi,
+/// tombol Selesai meminta warga login ulang.
+class _StatusVerifikasiDialog extends StatefulWidget {
+  const _StatusVerifikasiDialog({required this.ditolak});
+
+  final bool ditolak;
+
+  @override
+  State<_StatusVerifikasiDialog> createState() =>
+      _StatusVerifikasiDialogState();
+}
+
+class _StatusVerifikasiDialogState extends State<_StatusVerifikasiDialog> {
+  static const Color darkGreen = Color(0xFF0F6E56);
+
+  Timer? _timer;
+  bool _loading = false;
+  String? _error;
+  late String _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _status = widget.ditolak ? 'ditolak' : 'menunggu';
+    if (!widget.ditolak) {
+      _timer = Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => _cekStatus(silent: true),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _cekStatus({bool silent = false}) async {
+    if (_loading) return;
+
+    setState(() {
+      _loading = true;
+      if (!silent) _error = null;
+    });
+
+    try {
+      final res = await ApiClient.me();
+      if (!mounted) return;
+
+      if (!res.isSuccess) {
+        if (res.statusCode == 401) {
+          _timer?.cancel();
+          Navigator.of(context).pop(_StatusDialogResult.batal);
+          return;
+        }
+        if (!silent) setState(() => _error = res.firstError);
+        return;
+      }
+
+      final status = res.data?['status_verifikasi']?.toString();
+      if (!mounted) return;
+
+      setState(() => _status = status ?? _status);
+
+      if (status == 'terverifikasi' || status == 'ditolak') {
+        _timer?.cancel();
+      }
+    } catch (_) {
+      if (!silent) {
+        setState(() => _error = 'Tidak bisa terhubung ke server. Coba lagi.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final terverifikasi = _status == 'terverifikasi';
+    final ditolak = _status == 'ditolak';
+
+    return PopScope(
+      canPop: false,
+      child: AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Icon(
+              terverifikasi
+                  ? Icons.check_circle
+                  : ditolak
+                  ? Icons.cancel
+                  : Icons.hourglass_top_rounded,
+              color: terverifikasi
+                  ? darkGreen
+                  : ditolak
+                  ? Colors.red
+                  : Colors.orange,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                terverifikasi
+                    ? 'Verifikasi Berhasil'
+                    : ditolak
+                    ? 'Pendaftaran Ditolak'
+                    : 'Menunggu Verifikasi',
+                style: const TextStyle(fontSize: 17),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              terverifikasi
+                  ? 'Akun Anda sudah diverifikasi pengurus RW. '
+                        'Silakan login kembali untuk masuk ke beranda.'
+                  : ditolak
+                  ? 'Pendaftaran akun Anda ditolak pengurus RW. '
+                        'Hubungi pengurus untuk informasi lebih lanjut.'
+                  : 'Akun Anda sedang menunggu verifikasi pengurus RW. '
+                        'Popup ini akan diperbarui otomatis setelah '
+                        'akun disetujui.',
+              style: const TextStyle(height: 1.4),
+            ),
+            if (!terverifikasi && !ditolak) ...[
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF3E0),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.schedule, size: 18, color: Colors.orange),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Status: Menunggu persetujuan pengurus',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.orange.shade900,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _error!,
+                style: const TextStyle(fontSize: 12, color: Colors.red),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          if (terverifikasi)
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: darkGreen),
+              onPressed: () =>
+                  Navigator.of(context).pop(_StatusDialogResult.terverifikasi),
+              child: const Text('Selesai'),
+            )
+          else ...[
+            TextButton(
+              onPressed: () =>
+                  Navigator.of(context).pop(_StatusDialogResult.batal),
+              child: const Text('Tutup'),
+            ),
+            if (!ditolak)
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: darkGreen),
+                onPressed: _loading ? null : () => _cekStatus(),
+                child: _loading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Cek Status'),
+              ),
+          ],
+        ],
       ),
     );
   }

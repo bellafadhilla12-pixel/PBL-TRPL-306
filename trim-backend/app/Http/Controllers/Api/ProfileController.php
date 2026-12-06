@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Warga;
 use App\Services\OtpService;
 use App\Services\WargaProfileService;
+use App\Services\WhatsApp\WhatsAppGateway;
 use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,6 +20,7 @@ class ProfileController extends Controller
     public function __construct(
         private WargaProfileService $profile,
         private OtpService $otp,
+        private WhatsAppGateway $whatsapp,
     ) {}
 
     /**
@@ -67,13 +69,40 @@ class ProfileController extends Controller
             ]);
         }
 
-        $code = $this->otp->issue($user, OtpService::PURPOSE_CHANGE_PHONE, $noHp);
+        $issued = $this->otp->issue($user, OtpService::PURPOSE_CHANGE_PHONE, $noHp);
+
+        $delivery = $this->whatsapp->send(
+            $noHp,
+            OtpService::message(OtpService::PURPOSE_CHANGE_PHONE, $issued->code),
+        );
+
+        $this->otp->recordDelivery(
+            $issued->idToken,
+            $delivery->sent,
+            $delivery->messageId,
+            $delivery->error,
+            $delivery->simulated,
+        );
+
+        if (! $delivery->sent) {
+            $this->otp->consume($issued->idToken);
+
+            throw ValidationException::withMessages([
+                'no_hp' => [
+                    'Kode OTP gagal dikirim ke nomor tersebut. '
+                    .'Pastikan nomor WhatsApp aktif lalu coba lagi.',
+                ],
+            ]);
+        }
 
         AuditLog::record(
             action: 'phone_change_requested',
             objectType: 'user',
             objectId: (string) $user->id_user,
-            newValues: ['destination' => PhoneNumber::mask($noHp)],
+            newValues: [
+                'destination' => PhoneNumber::mask($noHp),
+                'delivery' => $delivery->simulated ? 'simulated' : 'sent',
+            ],
             result: 'success',
             httpStatus: 200,
             actorUserId: $user->id_user,
@@ -81,12 +110,15 @@ class ProfileController extends Controller
         );
 
         $payload = [
-            'message' => 'Kode OTP telah dibuat untuk nomor baru.',
+            'message' => $delivery->simulated
+                ? 'Kode OTP dibuat (mode simulasi gateway WhatsApp).'
+                : 'Kode OTP telah dikirim ke nomor baru.',
             'expires_in' => OtpService::EXPIRY_MINUTES * 60,
+            'delivery_status' => $delivery->simulated ? 'simulated' : 'sent',
         ];
 
         if (app()->environment(['local', 'testing'])) {
-            $payload['dev_code'] = $code;
+            $payload['dev_code'] = $issued->code;
         }
 
         return response()->json($payload);

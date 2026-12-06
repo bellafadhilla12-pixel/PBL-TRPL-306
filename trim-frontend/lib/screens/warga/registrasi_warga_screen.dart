@@ -114,7 +114,13 @@ static const Color background =
       );
       Navigator.pushReplacement(
         context,
-        MaterialPageRoute(builder: (context) => const LoginScreenWarga()),
+        MaterialPageRoute(
+          builder: (context) => LoginScreenWarga(
+            initialIdentity: whatsapp,
+            initialPassword: password,
+            autoLogin: true,
+          ),
+        ),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(

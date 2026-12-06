@@ -236,6 +236,13 @@ class AuthController extends Controller
             'message' => 'Login berhasil',
             'token' => $token,
             'role' => $user->role,
+            'verified' => $user->isRole('warga')
+                ? (bool) $user->warga?->terverifikasi()
+                : true,
+            'whatsapp_group_joined' => $user->isRole('warga')
+                ? (bool) $user->warga?->sudahGabungGrup()
+                : true,
+            'status_verifikasi' => $user->warga?->status_verifikasi,
             'data' => $this->profile->forUser($user->fresh()),
         ]);
     }

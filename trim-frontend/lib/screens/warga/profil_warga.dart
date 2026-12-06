@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -50,60 +52,71 @@ class _ProfilWargaScreenState extends State<ProfilWargaScreen> {
   ];
 
   Future<void> _gantiNomor(ProfilWarga profil) async {
-    final nomorBaru = await showDialog<String>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => _GantiNomorDialog(nomorAwal: profil.noHp),
-    );
-    if (nomorBaru == null || !mounted) return;
+    String? errorAwal;
+    String? nomorBaru;
 
-    final normal = ProfileStore.normalisasiNomor(nomorBaru);
-    if (normal == ProfileStore.normalisasiNomor(profil.noHp)) {
-      _pesan('Nomor baru sama dengan nomor saat ini.');
-      return;
-    }
+    while (true) {
+      if (!mounted) return;
 
-    late final ApiResponse request;
-    try {
-      request = await ApiClient.requestPhoneChange(normal);
-    } catch (_) {
-      _pesan('Tidak bisa terhubung ke server. Coba lagi.');
-      return;
-    }
-    if (!mounted) return;
-    if (!request.isSuccess) {
-      _pesan(request.firstError);
-      return;
-    }
-
-    final devCode = request.body['dev_code']?.toString();
-    final kode = await showDialog<String>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => _OtpDialog(nomor: normal, devCode: devCode),
-    );
-    if (kode == null || !mounted) return;
-
-    late final ApiResponse konfirmasi;
-    try {
-      konfirmasi = await ApiClient.confirmPhoneChange(
-        noHp: normal,
-        code: kode,
+      nomorBaru = await showDialog<String>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) => _GantiNomorDialog(
+          nomorAwal: profil.noHp,
+          errorAwal: errorAwal,
+        ),
       );
-    } catch (_) {
-      _pesan('Tidak bisa terhubung ke server. Coba lagi.');
+      if (nomorBaru == null || !mounted) return;
+
+      final normal = ProfileStore.normalisasiNomor(nomorBaru);
+      if (normal == ProfileStore.normalisasiNomor(profil.noHp)) {
+        errorAwal = 'Nomor baru sama dengan nomor saat ini.';
+        continue;
+      }
+
+      late final ApiResponse request;
+      try {
+        request = await ApiClient.requestPhoneChange(normal);
+      } catch (_) {
+        errorAwal = 'Tidak bisa terhubung ke server. Coba lagi.';
+        continue;
+      }
+      if (!mounted) return;
+      if (!request.isSuccess) {
+        errorAwal = request.firstError;
+        continue;
+      }
+
+      final devCode = request.body['dev_code']?.toString();
+      final kode = await showDialog<String>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) => _OtpDialog(nomor: normal, devCode: devCode),
+      );
+      if (kode == null || !mounted) return;
+
+      late final ApiResponse konfirmasi;
+      try {
+        konfirmasi = await ApiClient.confirmPhoneChange(
+          noHp: normal,
+          code: kode,
+        );
+      } catch (_) {
+        _pesan('Tidak bisa terhubung ke server. Coba lagi.');
+        return;
+      }
+      if (!mounted) return;
+
+      if (!konfirmasi.isSuccess) {
+        _pesan(konfirmasi.firstError);
+        return;
+      }
+
+      await ProfileStore.refresh();
+      if (!mounted) return;
+      _pesan('Nomor WhatsApp berhasil diperbarui.');
       return;
     }
-    if (!mounted) return;
-
-    if (!konfirmasi.isSuccess) {
-      _pesan(konfirmasi.firstError);
-      return;
-    }
-
-    await ProfileStore.refresh();
-    if (!mounted) return;
-    _pesan('Nomor WhatsApp berhasil diperbarui.');
   }
 
   void _pesan(String text) {
@@ -1009,7 +1022,8 @@ class _StatBox extends StatelessWidget {
 /// divalidasi; penyimpanan tetap menunggu OTP dari server.
 class _GantiNomorDialog extends StatefulWidget {
   final String nomorAwal;
-  const _GantiNomorDialog({required this.nomorAwal});
+  final String? errorAwal;
+  const _GantiNomorDialog({required this.nomorAwal, this.errorAwal});
 
   @override
   State<_GantiNomorDialog> createState() => _GantiNomorDialogState();
@@ -1018,6 +1032,12 @@ class _GantiNomorDialog extends StatefulWidget {
 class _GantiNomorDialogState extends State<_GantiNomorDialog> {
   final TextEditingController _controller = TextEditingController();
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _error = widget.errorAwal;
+  }
 
   @override
   void dispose() {
@@ -1225,19 +1245,72 @@ class _OtpDialog extends StatefulWidget {
 class _OtpDialogState extends State<_OtpDialog> {
   final TextEditingController _controller = TextEditingController();
   String? _error;
+  String? _devCode;
+  Timer? _timer;
+  int _cooldown = 0;
+  bool _mengirimUlang = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.devCode != null) {
-      _controller.text = widget.devCode!;
+    _devCode = widget.devCode;
+    if (_devCode != null) {
+      _controller.text = _devCode!;
     }
   }
 
   @override
   void dispose() {
+    _timer?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _mulaiCooldown() {
+    _timer?.cancel();
+    _cooldown = 60;
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        _cooldown--;
+        if (_cooldown <= 0) timer.cancel();
+      });
+    });
+  }
+
+  Future<void> _kirimUlang() async {
+    if (_cooldown > 0 || _mengirimUlang) return;
+
+    setState(() {
+      _mengirimUlang = true;
+      _error = null;
+    });
+
+    try {
+      final res = await ApiClient.requestPhoneChange(widget.nomor);
+      if (!mounted) return;
+
+      if (!res.isSuccess) {
+        setState(() => _error = res.firstError);
+        return;
+      }
+
+      final devCode = res.body['dev_code']?.toString();
+      setState(() {
+        _devCode = devCode;
+        if (devCode != null) _controller.text = devCode;
+      });
+      _mulaiCooldown();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Tidak bisa terhubung ke server. Coba lagi.');
+      }
+    } finally {
+      if (mounted) setState(() => _mengirimUlang = false);
+    }
   }
 
   void _verifikasi() {
@@ -1285,7 +1358,7 @@ class _OtpDialogState extends State<_OtpDialog> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 12.5, color: Colors.black87),
               ),
-              if (widget.devCode != null) ...[
+              if (_devCode != null) ...[
                 const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.all(10),
@@ -1294,7 +1367,7 @@ class _OtpDialogState extends State<_OtpDialog> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    'Mode demo: kode OTP ${widget.devCode}',
+                    'Mode demo: kode OTP $_devCode',
                     style: const TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
@@ -1334,7 +1407,20 @@ class _OtpDialogState extends State<_OtpDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed:
+                    _cooldown > 0 || _mengirimUlang ? null : _kirimUlang,
+                child: Text(
+                  _mengirimUlang
+                      ? 'Mengirim ulang...'
+                      : _cooldown > 0
+                          ? 'Kirim ulang dalam $_cooldown dtk'
+                          : 'Kirim Ulang OTP',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(

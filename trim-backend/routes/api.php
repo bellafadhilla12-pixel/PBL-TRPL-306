@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\PengumumanController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\RekapController;
 use App\Http\Controllers\Api\TransaksiController;
+use App\Http\Controllers\Api\WhatsappGroupController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -57,18 +58,24 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('/profile/whatsapp', [ProfileController::class, 'confirmWhatsappChange'])
         ->middleware('throttle:10,1');
 
-    // Warga
-    Route::get('/antrean/saya', [AntreanController::class, 'mine']);
-    Route::post('/antrean', [AntreanController::class, 'store']);
-    Route::delete('/antrean/{antrian}', [AntreanController::class, 'cancel']);
+    // Konfirmasi bergabung grup WhatsApp resmi (wajib sudah terverifikasi).
+    Route::post('/warga/whatsapp-group/join', [WhatsappGroupController::class, 'join'])
+        ->middleware(['role:warga', 'warga.verified']);
 
-    Route::get('/dompet', [DompetController::class, 'show']);
-    Route::get('/pencairan', [DompetController::class, 'pencairanIndex']);
-    Route::post('/pencairan', [DompetController::class, 'storePencairan']);
+    // Warga: wajib terverifikasi dan sudah bergabung grup WhatsApp.
+    Route::middleware(['warga.verified', 'warga.group'])->group(function () {
+        Route::get('/antrean/saya', [AntreanController::class, 'mine']);
+        Route::post('/antrean', [AntreanController::class, 'store']);
+        Route::delete('/antrean/{antrian}', [AntreanController::class, 'cancel']);
 
-    // Warga melihat miliknya, pengurus/UBS melihat semua
-    Route::get('/transaksi', [TransaksiController::class, 'index']);
-    Route::get('/transaksi/{transaksi}', [TransaksiController::class, 'show']);
+        Route::get('/dompet', [DompetController::class, 'show']);
+        Route::get('/pencairan', [DompetController::class, 'pencairanIndex']);
+        Route::post('/pencairan', [DompetController::class, 'storePencairan']);
+
+        // Warga melihat miliknya, pengurus/UBS melihat semua.
+        Route::get('/transaksi', [TransaksiController::class, 'index']);
+        Route::get('/transaksi/{transaksi}', [TransaksiController::class, 'show']);
+    });
 
     // -----------------------------------------------------------------
     // Khusus pengurus

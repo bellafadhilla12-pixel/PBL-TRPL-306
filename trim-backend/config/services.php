@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'whatsapp' => [
+        // 'fonnte' memakai API Fonnte; 'log' hanya menulis ke log.
+        'driver' => env('WA_GATEWAY_DRIVER', 'log'),
+        'token' => env('WA_GATEWAY_TOKEN'),
+        'base_url' => env('WA_GATEWAY_BASE_URL', 'https://api.fonnte.com'),
+        'group_invite_url' => env('WA_GROUP_INVITE_URL'),
+    ],
+
 ];
