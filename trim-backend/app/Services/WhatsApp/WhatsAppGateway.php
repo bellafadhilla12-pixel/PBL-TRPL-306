@@ -10,4 +10,10 @@ namespace App\Services\WhatsApp;
 interface WhatsAppGateway
 {
     public function send(string $to, string $message): WhatsAppSendResult;
+
+    /**
+     * Kirim kode OTP. Gateway resmi (Meta) memakai template authentication
+     * yang sudah disetujui, sedangkan gateway lain memakai teks $message.
+     */
+    public function sendOtp(string $to, string $code, string $message): WhatsAppSendResult;
 }

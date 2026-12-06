@@ -71,8 +71,9 @@ class ProfileController extends Controller
 
         $issued = $this->otp->issue($user, OtpService::PURPOSE_CHANGE_PHONE, $noHp);
 
-        $delivery = $this->whatsapp->send(
+        $delivery = $this->whatsapp->sendOtp(
             $noHp,
+            $issued->code,
             OtpService::message(OtpService::PURPOSE_CHANGE_PHONE, $issued->code),
         );
 

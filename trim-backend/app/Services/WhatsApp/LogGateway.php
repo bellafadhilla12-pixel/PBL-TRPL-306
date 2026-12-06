@@ -21,4 +21,9 @@ class LogGateway implements WhatsAppGateway
 
         return WhatsAppSendResult::simulated('log-'.Str::uuid());
     }
+
+    public function sendOtp(string $to, string $code, string $message): WhatsAppSendResult
+    {
+        return $this->send($to, $message);
+    }
 }

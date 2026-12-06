@@ -59,8 +59,9 @@ class PasswordResetController extends Controller
         $issued = $this->otp->issue($user, OtpService::PURPOSE_RESET_PASSWORD, $destination);
 
         if ($destination !== null) {
-            $delivery = $this->whatsapp->send(
+            $delivery = $this->whatsapp->sendOtp(
                 $destination,
+                $issued->code,
                 OtpService::message(OtpService::PURPOSE_RESET_PASSWORD, $issued->code),
             );
 
