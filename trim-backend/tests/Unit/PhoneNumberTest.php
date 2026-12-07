@@ -35,12 +35,4 @@ class PhoneNumberTest extends TestCase
         $this->assertSame('0812****7890', PhoneNumber::mask('081234567890'));
         $this->assertSame('***', PhoneNumber::mask('abc'));
     }
-
-    public function test_converts_numbers_to_international_format_for_official_api(): void
-    {
-        $this->assertSame('6281234567890', PhoneNumber::toInternational('0812-3456-7890'));
-        $this->assertSame('6281234567890', PhoneNumber::toInternational('+62 812 3456 7890'));
-        $this->assertSame('6281234567890', PhoneNumber::toInternational('6281234567890'));
-        $this->assertSame('6281234567890', PhoneNumber::toInternational('81234567890'));
-    }
 }

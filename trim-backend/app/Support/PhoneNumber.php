@@ -27,25 +27,6 @@ class PhoneNumber
     }
 
     /**
-     * Format internasional tanpa tanda plus untuk API resmi, mis.
-     * 081234567890 menjadi 6281234567890.
-     */
-    public static function toInternational(string $value): string
-    {
-        $digits = preg_replace('/\D+/', '', self::normalize($value)) ?? '';
-
-        if (str_starts_with($digits, '0')) {
-            return '62'.substr($digits, 1);
-        }
-
-        if (str_starts_with($digits, '8')) {
-            return '62'.$digits;
-        }
-
-        return $digits;
-    }
-
-    /**
      * Apakah nilai ini cukup mirip nomor telepon untuk dinormalisasi.
      */
     public static function isPhoneLike(string $value): bool

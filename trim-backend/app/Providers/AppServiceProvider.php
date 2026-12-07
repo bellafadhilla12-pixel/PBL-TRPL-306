@@ -18,7 +18,6 @@ use App\Models\Warga;
 use App\Observers\AuditObserver;
 use App\Services\WhatsApp\FonnteGateway;
 use App\Services\WhatsApp\LogGateway;
-use App\Services\WhatsApp\MetaCloudGateway;
 use App\Services\WhatsApp\WhatsAppGateway;
 use Illuminate\Support\ServiceProvider;
 
@@ -29,28 +28,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Gateway dipilih lewat config. Meta Cloud API dipakai bila
-        // kredensial resmi tersedia; Fonnte tetap didukung sebagai
-        // alternatif; selain itu gateway log agar OTP tetap dapat diuji.
+        // Fonnte dipakai bila driver dan token tersedia; selain itu
+        // gateway log agar alur OTP tetap dapat diuji tanpa kredensial.
         $this->app->singleton(WhatsAppGateway::class, function ($app): WhatsAppGateway {
             $config = $app['config']->get('services.whatsapp', []);
-            $driver = $config['driver'] ?? 'log';
 
-            if ($driver === 'meta') {
-                $meta = $config['meta'] ?? [];
-
-                if (filled($meta['access_token'] ?? null) && filled($meta['phone_number_id'] ?? null)) {
-                    return new MetaCloudGateway(
-                        phoneNumberId: (string) $meta['phone_number_id'],
-                        accessToken: (string) $meta['access_token'],
-                        apiVersion: (string) ($meta['api_version'] ?? 'v23.0'),
-                        otpTemplate: (string) ($meta['otp_template'] ?? 'otp_verification'),
-                        otpLanguage: (string) ($meta['otp_language'] ?? 'id'),
-                    );
-                }
-            }
-
-            if ($driver === 'fonnte' && filled($config['token'] ?? null)) {
+            if (($config['driver'] ?? 'log') === 'fonnte' && filled($config['token'] ?? null)) {
                 return new FonnteGateway(
                     (string) ($config['base_url'] ?? 'https://api.fonnte.com'),
                     (string) $config['token'],

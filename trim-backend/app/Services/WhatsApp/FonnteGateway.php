@@ -69,9 +69,4 @@ class FonnteGateway implements WhatsAppGateway
                 : 'Nomor tujuan tidak aktif di WhatsApp.',
         );
     }
-
-    public function sendOtp(string $to, string $code, string $message): WhatsAppSendResult
-    {
-        return $this->send($to, $message);
-    }
 }

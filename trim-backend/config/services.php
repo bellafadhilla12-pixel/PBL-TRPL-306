@@ -36,20 +36,11 @@ return [
     ],
 
     'whatsapp' => [
-        // 'meta' = WhatsApp Cloud API resmi, 'fonnte' = gateway tidak
-        // resmi, 'log' = simulasi tanpa pengiriman.
+        // 'fonnte' memakai API Fonnte; 'log' hanya menulis ke log.
         'driver' => env('WA_GATEWAY_DRIVER', 'log'),
         'token' => env('WA_GATEWAY_TOKEN'),
         'base_url' => env('WA_GATEWAY_BASE_URL', 'https://api.fonnte.com'),
         'group_invite_url' => env('WA_GROUP_INVITE_URL'),
-
-        'meta' => [
-            'phone_number_id' => env('WA_META_PHONE_NUMBER_ID'),
-            'access_token' => env('WA_META_ACCESS_TOKEN'),
-            'api_version' => env('WA_META_API_VERSION', 'v23.0'),
-            'otp_template' => env('WA_META_OTP_TEMPLATE', 'otp_verification'),
-            'otp_language' => env('WA_META_OTP_LANGUAGE', 'id'),
-        ],
     ],
 
 ];
