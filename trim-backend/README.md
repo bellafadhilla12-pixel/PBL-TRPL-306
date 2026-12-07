@@ -42,7 +42,7 @@ Atau lewat CLI MySQL:
 cmd /c "\"C:\laragon\bin\mysql\mysql-8.4.6-winx64\bin\mysql.exe\" -u root < \"C:\laragon\www\trimset.sql\""
 ```
 
-Hasil import yang benar://tes
+Hasil import yang benar:
 
 - 14 tabel: `users`, `warga`, `pengurus`, `ubs`, `password_reset_tokens`, `saldo`,
   `kategori_sampah`, `pengumuman`, `jadwal_penimbangan`, `jadwal_pencairan`,
