@@ -41,6 +41,11 @@ return [
         'token' => env('WA_GATEWAY_TOKEN'),
         'base_url' => env('WA_GATEWAY_BASE_URL', 'https://api.fonnte.com'),
         'group_invite_url' => env('WA_GROUP_INVITE_URL'),
+        // Basis URL halaman reset sandi yang dibuka dari WhatsApp. Kosong
+        // berarti memakai APP_URL. Untuk HP fisik di jaringan lokal, isi
+        // dengan IP LAN backend agar tautan dapat dibuka dari ponsel.
+        'reset_link_base_url' => env('WA_RESET_LINK_BASE_URL') ?: env('APP_URL'),
+        'reset_link_ttl_minutes' => (int) env('WA_RESET_LINK_TTL_MINUTES', 30),
     ],
 
 ];

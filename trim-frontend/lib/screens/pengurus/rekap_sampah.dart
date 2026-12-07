@@ -76,6 +76,8 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
 
   List<SetoranSampah> setoran = [];
 
+  int _saldoKas = 0;
+
   int get totalNilai => kategori.fold(0, (total, item) => total + item.nilai);
 
   @override
@@ -89,11 +91,13 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
       final hasil = await Future.wait([
         ApiClient.rekapSampah(),
         ApiClient.transaksi(),
+        ApiClient.rekapKas(),
       ]);
       if (!mounted) return;
 
       final rekap = hasil[0];
       final trx = hasil[1];
+      final kas = hasil[2];
 
       if (rekap.isSuccess) {
         final items = rekap.data?['items'];
@@ -135,8 +139,13 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
           }).toList();
         });
       }
+
+      if (kas.isSuccess) {
+        final saldo = (kas.data?['saldo'] as num?)?.toInt() ?? 0;
+        setState(() => _saldoKas = saldo);
+      }
     } catch (_) {
-      // Data demo tetap tampil bila server belum menyala.
+      // Biarkan kosong bila server tidak dapat dihubungi.
     }
   }
 
@@ -199,10 +208,10 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
           BoxShadow(color: Colors.black26, blurRadius: 7, offset: Offset(0, 4)),
         ],
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          const Row(
             children: [
               Icon(Icons.account_balance_outlined, color: Colors.white),
               SizedBox(width: 8),
@@ -217,17 +226,17 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
               ),
             ],
           ),
-          SizedBox(height: 7),
+          const SizedBox(height: 7),
           Text(
-            'Rp 14.500.000',
-            style: TextStyle(
+            rupiahSampah(_saldoKas),
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 22,
               fontWeight: FontWeight.w800,
             ),
           ),
-          Text(
-            'Kas fisik bendahara + rekening penampung',
+          const Text(
+            'Pemasukan penimbangan dikurangi pencairan selesai',
             style: TextStyle(color: Colors.white, fontSize: 12),
           ),
         ],

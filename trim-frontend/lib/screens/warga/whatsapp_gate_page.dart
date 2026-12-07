@@ -357,7 +357,7 @@ class _WhatsAppGatePageState extends State<WhatsAppGatePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Status Akun: Terverifikasi Pengurus RW 04',
+                  'Status Akun: Terverifikasi Pengurus RW 08',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
                 ),
                 SizedBox(height: 4),

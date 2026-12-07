@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\EdukasiController;
 use App\Http\Controllers\Api\JadwalController;
 use App\Http\Controllers\Api\KatalogController;
 use App\Http\Controllers\Api\PasswordResetController;
+use App\Http\Controllers\Api\PasswordResetLinkController;
 use App\Http\Controllers\Api\PengumumanController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\RekapController;
@@ -57,6 +58,10 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware('throttle:5,1');
     Route::patch('/profile/whatsapp', [ProfileController::class, 'confirmWhatsappChange'])
         ->middleware('throttle:10,1');
+
+    // Tautan reset sandi sekali pakai untuk pengurus/UBS (nomor terverifikasi).
+    Route::post('/profile/password-reset-link', [PasswordResetLinkController::class, 'send'])
+        ->middleware('throttle:3,1');
 
     // Konfirmasi bergabung grup WhatsApp resmi (wajib sudah terverifikasi).
     Route::post('/warga/whatsapp-group/join', [WhatsappGroupController::class, 'join'])

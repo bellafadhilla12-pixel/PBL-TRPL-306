@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
-use App\Models\Warga;
+use App\Services\AccountPhoneService;
 use App\Services\OtpService;
 use App\Services\WargaProfileService;
 use App\Services\WhatsApp\WhatsAppGateway;
@@ -21,6 +21,7 @@ class ProfileController extends Controller
         private WargaProfileService $profile,
         private OtpService $otp,
         private WhatsAppGateway $whatsapp,
+        private AccountPhoneService $phones,
     ) {}
 
     /**
@@ -43,7 +44,7 @@ class ProfileController extends Controller
     public function requestWhatsappChange(Request $request): JsonResponse
     {
         $user = $request->user();
-        $warga = $this->wargaUntuk($user);
+        $nomorSaatIni = $this->phones->phoneFor($user);
 
         $data = $request->validate([
             'no_hp' => ['required', 'string', 'max:20'],
@@ -57,13 +58,13 @@ class ProfileController extends Controller
             ]);
         }
 
-        if ($noHp === PhoneNumber::normalize($warga->no_hp)) {
+        if ($noHp === PhoneNumber::normalize((string) $nomorSaatIni)) {
             throw ValidationException::withMessages([
                 'no_hp' => ['Nomor baru sama dengan nomor saat ini.'],
             ]);
         }
 
-        if ($this->nomorSudahDipakai($noHp, (int) $user->id_user)) {
+        if ($this->phones->isTaken($noHp, (int) $user->id_user)) {
             throw ValidationException::withMessages([
                 'no_hp' => ['Nomor WhatsApp sudah dipakai akun lain.'],
             ]);
@@ -133,7 +134,7 @@ class ProfileController extends Controller
     public function confirmWhatsappChange(Request $request): JsonResponse
     {
         $user = $request->user();
-        $warga = $this->wargaUntuk($user);
+        $nomorSaatIni = $this->phones->phoneFor($user);
 
         $data = $request->validate([
             'no_hp' => ['required', 'string', 'max:20'],
@@ -148,7 +149,7 @@ class ProfileController extends Controller
             ]);
         }
 
-        if ($noHp === PhoneNumber::normalize($warga->no_hp)) {
+        if ($noHp === PhoneNumber::normalize((string) $nomorSaatIni)) {
             throw ValidationException::withMessages([
                 'no_hp' => ['Nomor baru sama dengan nomor saat ini.'],
             ]);
@@ -163,15 +164,15 @@ class ProfileController extends Controller
 
         try {
             DB::transaction(function () use ($user, $noHp, $token): void {
-                if ($this->nomorSudahDipakai($noHp, (int) $user->id_user)) {
+                if ($this->phones->isTaken($noHp, (int) $user->id_user)) {
                     throw ValidationException::withMessages([
                         'no_hp' => ['Nomor WhatsApp sudah dipakai akun lain.'],
                     ]);
                 }
 
-                $nomorLama = (string) $user->warga?->no_hp;
+                $nomorLama = (string) $this->phones->phoneFor($user);
 
-                Warga::where('id_user', $user->id_user)->update(['no_hp' => $noHp]);
+                $this->phones->saveVerifiedPhone($user, $noHp);
 
                 $usernameLama = (string) $user->username;
                 $usernameBerupaNomor = PhoneNumber::isPhoneLike($usernameLama)
@@ -193,13 +194,13 @@ class ProfileController extends Controller
             ->when($currentTokenId, fn ($q) => $q->where('id', '!=', $currentTokenId))
             ->delete();
 
-        $user = $user->fresh()->load('warga');
+        $user = $user->fresh()->load(['warga', 'pengurus', 'ubs']);
 
         AuditLog::record(
             action: 'phone_change_success',
             objectType: 'user',
             objectId: (string) $user->id_user,
-            oldValues: ['no_hp' => PhoneNumber::mask((string) $warga->no_hp)],
+            oldValues: ['no_hp' => PhoneNumber::mask((string) $nomorSaatIni)],
             newValues: ['no_hp' => PhoneNumber::mask($noHp)],
             result: 'success',
             httpStatus: 200,
@@ -211,26 +212,5 @@ class ProfileController extends Controller
             'message' => 'Nomor WhatsApp berhasil diperbarui.',
             'data' => $this->profile->forUser($user),
         ]);
-    }
-
-    private function wargaUntuk(User $user): Warga
-    {
-        abort_unless(
-            $user->isRole('warga') && $user->warga,
-            403,
-            'Fitur ini hanya untuk warga.',
-        );
-
-        return $user->warga;
-    }
-
-    private function nomorSudahDipakai(string $noHp, int $kecualiUserId): bool
-    {
-        return User::where('username', $noHp)
-            ->where('id_user', '!=', $kecualiUserId)
-            ->exists()
-            || Warga::where('no_hp', $noHp)
-                ->where('id_user', '!=', $kecualiUserId)
-                ->exists();
     }
 }

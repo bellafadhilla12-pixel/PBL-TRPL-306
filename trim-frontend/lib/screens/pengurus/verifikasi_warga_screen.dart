@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/api_client.dart';
 import 'kelola_gabungan_screen.dart';
@@ -50,10 +51,10 @@ class WargaMenunggu {
     required this.jam,
     required this.telepon,
     required this.alamat,
-    this.statusTempatTinggal = 'Rumah Pribadi',
-    this.blokRumah = 'D1',
-    this.nomorRumah = '04',
-    this.rw = '04',
+    this.statusTempatTinggal = '-',
+    this.blokRumah = '-',
+    this.nomorRumah = '-',
+    this.rw = '-',
     this.keteranganTempatTinggal = '',
     this.detailTempatTinggal = '',
   });
@@ -74,10 +75,6 @@ class VerifikasiWargaScreen extends StatefulWidget {
 }
 
 class _VerifikasiWargaScreenState extends State<VerifikasiWargaScreen> {
-  // =====================================================
-  // DATA SIMULASI (SEMENTARA, SEBELUM TERHUBUNG BACKEND)
-  // =====================================================
-
   final List<WargaMenunggu> _menunggu = [];
 
   @override
@@ -94,56 +91,47 @@ class _VerifikasiWargaScreenState extends State<VerifikasiWargaScreen> {
       final data = res.dataList.map((m) {
         final waktu = DateTime.tryParse(m['created_at']?.toString() ?? '');
         final alamat = m['alamat']?.toString() ?? '-';
-        final blok = RegExp(r'Blok\s+([^,\s]+)', caseSensitive: false)
-                .firstMatch(alamat)
-                ?.group(1) ??
-            '-';
-        final nomor = RegExp(r'No\.?\s*([^,\s]+)', caseSensitive: false)
-                .firstMatch(alamat)
-                ?.group(1) ??
-            '-';
-        final rt = RegExp(r'RT\s*([0-9]+)', caseSensitive: false)
-                .firstMatch(alamat)
-                ?.group(1) ??
-            '-';
-        final rw = RegExp(r'RW\s*([0-9]+)', caseSensitive: false)
-                .firstMatch(alamat)
-                ?.group(1) ??
-            '-';
+        final rt = _nilaiTeks(m['rt']);
+        final rw = _nilaiTeks(m['rw']);
         return WargaMenunggu(
           id: (m['id'] as num?)?.toInt(),
           nama: m['nama']?.toString() ?? '-',
-          rt: 'RT $rt',
+          rt: rt == null ? '-' : 'RT $rt',
           jam: waktu == null
               ? '-'
               : '${waktu.hour.toString().padLeft(2, '0')}:'
-                  '${waktu.minute.toString().padLeft(2, '0')}',
+                    '${waktu.minute.toString().padLeft(2, '0')}',
           telepon: m['whatsapp']?.toString() ?? '-',
           alamat: alamat,
-          statusTempatTinggal: 'Rumah Pribadi',
-          blokRumah: blok,
-          nomorRumah: nomor,
-          rw: rw,
-          keteranganTempatTinggal: '',
-          detailTempatTinggal: '',
+          statusTempatTinggal: _nilaiTeks(m['status_tempat_tinggal']) ?? '-',
+          blokRumah: _nilaiTeks(m['blok']) ?? '-',
+          nomorRumah: _nilaiTeks(m['nomor_rumah']) ?? '-',
+          rw: rw ?? '-',
+          keteranganTempatTinggal:
+              _nilaiTeks(m['keterangan_tempat_tinggal']) ?? '',
+          detailTempatTinggal: _nilaiTeks(m['detail_tempat_tinggal']) ?? '',
         );
       }).toList();
 
-      setState(() => _menunggu
-        ..clear()
-        ..addAll(data));
+      setState(
+        () => _menunggu
+          ..clear()
+          ..addAll(data),
+      );
     } catch (_) {
       // Biarkan daftar kosong bila server belum menyala.
     }
   }
 
-  static const List<String> _labelNav = [
-    'Verifikasi Warga',
-    'Kelola Katalog',
-    'Antrian Warga',
-    'Rekap',
-    'Pengurus',
-  ];
+  String? _nilaiTeks(dynamic value) {
+    final teks = value?.toString().trim();
+    return (teks == null || teks.isEmpty) ? null : teks;
+  }
+
+  void _pesan(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -434,11 +422,27 @@ class _VerifikasiWargaScreenState extends State<VerifikasiWargaScreen> {
     );
   }
 
-  void _hubungiWa(WargaMenunggu w) {
-    // Simulasi tahap front-end: belum dihubungkan ke WhatsApp / backend.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Simulasi: membuka chat WhatsApp ${w.nama}')),
-    );
+  Future<void> _hubungiWa(WargaMenunggu w) async {
+    final digit = w.telepon.replaceAll(RegExp(r'\D'), '');
+
+    if (digit.isEmpty) {
+      _pesan('Nomor WhatsApp warga tidak tersedia.');
+      return;
+    }
+
+    final nomor = digit.startsWith('0') ? '62${digit.substring(1)}' : digit;
+
+    try {
+      final berhasil = await launchUrl(
+        Uri.parse('https://wa.me/$nomor'),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!berhasil) {
+        _pesan('Tidak bisa membuka WhatsApp.');
+      }
+    } catch (_) {
+      _pesan('Tidak bisa membuka WhatsApp.');
+    }
   }
 
   // =====================================================
@@ -545,7 +549,7 @@ class _VerifikasiWargaScreenState extends State<VerifikasiWargaScreen> {
                 const SizedBox(height: 12),
 
                 const Text(
-                  'Bank Sampah RW 04',
+                  'Bank Sampah RW 08',
 
                   style: TextStyle(
                     color: _teksHijauMuda,
@@ -1005,10 +1009,11 @@ class _VerifikasiWargaScreenState extends State<VerifikasiWargaScreen> {
       selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
 
       onTap: (index) {
-        if (index == 0) return;
+        late final Widget tujuan;
 
-        Widget? tujuan;
         switch (index) {
+          case 0:
+            return;
           case 1:
             tujuan = const KelolaGabunganScreen();
             break;
@@ -1018,25 +1023,13 @@ class _VerifikasiWargaScreenState extends State<VerifikasiWargaScreen> {
           case 3:
             tujuan = const RekapGabunganScreen();
             break;
-          case 4:
+          default:
             tujuan = const ProfilPengurusScreen();
-            break;
-        }
-
-        if (tujuan == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Halaman "${_labelNav[index]}" belum tersedia (tahap front-end)',
-              ),
-            ),
-          );
-          return;
         }
 
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (context) => tujuan!),
+          MaterialPageRoute(builder: (context) => tujuan),
         );
       },
 

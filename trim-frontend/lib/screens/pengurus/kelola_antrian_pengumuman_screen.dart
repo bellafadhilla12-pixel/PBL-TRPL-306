@@ -360,7 +360,7 @@ class _KelolaAntrianPengumumanScreenState
                 borderRadius: BorderRadius.circular(20),
               ),
               child: const Text(
-                '● PANEL BENDAHARA RT 04 PLAMO',
+                '● PANEL BENDAHARA RW 08 PLAMO',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -460,7 +460,7 @@ class _KelolaAntrianPengumumanScreenState
               ),
               const SizedBox(height: 12),
               const Text(
-                'Bank Sampah RW 04',
+                'Bank Sampah RW 08',
                 style: TextStyle(fontSize: 11, color: Colors.white70),
               ),
               const SizedBox(height: 4),

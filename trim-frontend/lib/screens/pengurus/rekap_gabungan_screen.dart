@@ -59,7 +59,7 @@ class _RekapGabunganScreenState extends State<RekapGabunganScreen>
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: const Text(
-                          '● PANEL BENDAHARA RT 04 PLAMO',
+                          '● PANEL BENDAHARA RW 08 PLAMO',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

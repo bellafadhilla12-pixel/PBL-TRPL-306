@@ -55,6 +55,8 @@ class _RekapKasPageState extends State<RekapKasPage> {
 
   List<TransaksiKas> transaksi = [];
 
+  int _saldoKas = 0;
+
   List<String> daftarBulan = const [
     'Semua Bulan',
     'Januari',
@@ -79,29 +81,42 @@ class _RekapKasPageState extends State<RekapKasPage> {
 
   Future<void> _muatKas() async {
     try {
-      final res = await ApiClient.get('/pencairan');
-      if (!mounted || !res.isSuccess) return;
+      final hasil = await Future.wait([
+        ApiClient.get('/pencairan'),
+        ApiClient.rekapKas(),
+      ]);
+      if (!mounted) return;
 
-      final items = res.dataList.map((p) {
-        final waktu = DateTime.tryParse(p['diajukan_pada']?.toString() ?? '');
-        final warga = p['warga'];
-        return TransaksiKas(
-          nama: warga is Map ? (warga['nama'] ?? '-').toString() : '-',
-          bulan: _namaBulan(waktu?.month),
-          waktu: waktu == null
-              ? '-'
-              : '${waktu.hour.toString().padLeft(2, '0')}:'
-                    '${waktu.minute.toString().padLeft(2, '0')}',
-          nominal: (p['nominal'] as num?)?.toInt() ?? 0,
-          disetujui: ['disetujui', 'selesai'].contains(p['status']?.toString()),
-        );
-      }).toList();
+      final res = hasil[0];
+      if (res.isSuccess) {
+        final items = res.dataList.map((p) {
+          final waktu = DateTime.tryParse(p['diajukan_pada']?.toString() ?? '');
+          final warga = p['warga'];
+          return TransaksiKas(
+            nama: warga is Map ? (warga['nama'] ?? '-').toString() : '-',
+            bulan: _namaBulan(waktu?.month),
+            waktu: waktu == null
+                ? '-'
+                : '${waktu.hour.toString().padLeft(2, '0')}:'
+                      '${waktu.minute.toString().padLeft(2, '0')}',
+            nominal: (p['nominal'] as num?)?.toInt() ?? 0,
+            disetujui: [
+              'disetujui',
+              'selesai',
+            ].contains(p['status']?.toString()),
+          );
+        }).toList();
 
-      if (mounted) {
         setState(() => transaksi = items);
       }
+
+      final rekap = hasil[1];
+      if (rekap.isSuccess) {
+        final saldo = (rekap.data?['saldo'] as num?)?.toInt() ?? 0;
+        setState(() => _saldoKas = saldo);
+      }
     } catch (_) {
-      // Data demo tetap tampil bila server belum menyala.
+      // Biarkan kosong bila server tidak dapat dihubungi.
     }
   }
 
@@ -198,7 +213,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
                     const SizedBox(height: 10),
 
                     const Text(
-                      'Data contoh tersimpan sementara selama aplikasi berjalan.',
+                      'Saldo dihitung otomatis dari data penimbangan dan pencairan.',
                       style: TextStyle(fontSize: 11, color: Colors.black54),
                     ),
                   ],
@@ -227,10 +242,10 @@ class _RekapKasPageState extends State<RekapKasPage> {
           BoxShadow(color: Colors.black26, blurRadius: 7, offset: Offset(0, 4)),
         ],
       ),
-      child: const Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          const Row(
             children: [
               Icon(Icons.account_balance_outlined, color: Colors.white),
               SizedBox(width: 8),
@@ -245,17 +260,17 @@ class _RekapKasPageState extends State<RekapKasPage> {
               ),
             ],
           ),
-          SizedBox(height: 7),
+          const SizedBox(height: 7),
           Text(
-            'Rp 14.500.000',
-            style: TextStyle(
+            formatRupiah(_saldoKas),
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 22,
               fontWeight: FontWeight.w800,
             ),
           ),
-          Text(
-            'Kas fisik bendahara + rekening penampung',
+          const Text(
+            'Pemasukan penimbangan dikurangi pencairan selesai',
             style: TextStyle(color: Colors.white, fontSize: 12),
           ),
         ],

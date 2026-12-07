@@ -32,6 +32,7 @@ class WargaProfileService
             'nama' => $user->username,
             'whatsapp' => null,
             'no_hp' => null,
+            'whatsapp_verified' => false,
             'alamat' => null,
             'blok' => null,
             'nomor_rumah' => null,
@@ -63,8 +64,14 @@ class WargaProfileService
 
         if ($user->role === 'pengurus' && $user->pengurus) {
             $payload['nama'] = $user->pengurus->nama;
+            $payload['whatsapp'] = $user->pengurus->no_hp;
+            $payload['no_hp'] = $user->pengurus->no_hp;
+            $payload['whatsapp_verified'] = $user->pengurus->whatsapp_verified_at !== null;
         } elseif ($user->role === 'ubs' && $user->ubs) {
             $payload['nama'] = $user->ubs->nama;
+            $payload['whatsapp'] = $user->ubs->no_hp;
+            $payload['no_hp'] = $user->ubs->no_hp;
+            $payload['whatsapp_verified'] = $user->ubs->whatsapp_verified_at !== null;
         }
 
         return $payload;
@@ -87,6 +94,7 @@ class WargaProfileService
             'nama' => $warga->nama,
             'whatsapp' => $warga->no_hp,
             'no_hp' => $warga->no_hp,
+            'whatsapp_verified' => filled($warga->no_hp),
             'alamat' => $this->alamatLengkap($warga),
             'blok' => $warga->blok,
             'nomor_rumah' => $warga->nomor_rumah,

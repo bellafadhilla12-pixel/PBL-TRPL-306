@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/api_client.dart';
+import '../../widgets/otp_whatsapp_dialog.dart';
 import 'rekap_gabungan_screen.dart';
 import 'kelola_gabungan_screen.dart';
 import 'login_pengurus_screen.dart';
@@ -21,14 +23,6 @@ class ProfilPengurusScreen extends StatefulWidget {
   static const Color merah = Color(0xFFE8412F);
   static const Color orange = Color(0xFFFFCA72);
 
-  static const List<String> _labelNav = [
-    'Verifikasi Warga',
-    'Kelola',
-    'Antrian Warga',
-    'Rekap',
-    'Pengurus',
-  ];
-
   @override
   State<ProfilPengurusScreen> createState() => _ProfilPengurusScreenState();
 }
@@ -41,17 +35,38 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
   static const Color greyTile = ProfilPengurusScreen.greyTile;
   static const Color greyText = ProfilPengurusScreen.greyText;
   static const Color merah = ProfilPengurusScreen.merah;
-  static const List<String> _labelNav = ProfilPengurusScreen._labelNav;
 
   final ValueNotifier<String> _nomorWa = ValueNotifier<String>('-');
 
+  final TextEditingController _nomorHpController = TextEditingController();
+  final FocusNode _nomorHpFocus = FocusNode();
+
   String _nama = 'Pengurus';
   String? _whatsapp;
+  bool _mengirimOtp = false;
+  bool _mengirimTautan = false;
+
+  int _wargaTerverifikasi = 0;
+  int _wargaTotal = 0;
+  double _tonaseMasuk = 0;
+  int _kasKeluar = 0;
+  int _jenisPilah = 0;
+  DateTime? _jadwalBerikutnya;
+  String? _jadwalMulai;
+  String? _jadwalSelesai;
 
   @override
   void initState() {
     super.initState();
     _muatProfil();
+    _muatKinerja();
+  }
+
+  @override
+  void dispose() {
+    _nomorHpController.dispose();
+    _nomorHpFocus.dispose();
+    super.dispose();
   }
 
   Future<void> _muatProfil() async {
@@ -70,7 +85,116 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
       if (nama.isNotEmpty) _nama = nama;
       _whatsapp = adaWa ? wa : null;
       _nomorWa.value = adaWa ? wa : (username.isEmpty ? '-' : username);
+      _nomorHpController.text = adaWa ? wa : '';
     });
+  }
+
+  Future<void> _muatKinerja() async {
+    try {
+      final hasil = await Future.wait([
+        ApiClient.rekapGabungan(),
+        ApiClient.jadwal(jenis: 'timbangan', upcoming: true),
+        ApiClient.daftarVerifikasi(status: 'semua'),
+      ]);
+      if (!mounted) return;
+
+      final rekap = hasil[0];
+      if (rekap.isSuccess) {
+        final sampah = rekap.data?['sampah'];
+        final kas = rekap.data?['kas'];
+        final items = sampah is Map ? sampah['items'] : null;
+
+        setState(() {
+          _tonaseMasuk = sampah is Map
+              ? (sampah['total_berat_kg'] as num?)?.toDouble() ?? 0
+              : 0;
+          _kasKeluar = kas is Map
+              ? (kas['pengeluaran'] as num?)?.toInt() ?? 0
+              : 0;
+          _jenisPilah = items is List ? items.length : 0;
+        });
+      }
+
+      final jadwal = hasil[1];
+      if (jadwal.isSuccess && jadwal.dataList.isNotEmpty) {
+        final item = jadwal.dataList.first;
+        setState(() {
+          _jadwalBerikutnya = DateTime.tryParse(
+            item['tanggal']?.toString() ?? '',
+          );
+          _jadwalMulai = _jam(item['mulai']);
+          _jadwalSelesai = _jam(item['selesai']);
+        });
+      }
+
+      final verifikasi = hasil[2];
+      if (verifikasi.isSuccess) {
+        final items = verifikasi.dataList;
+        setState(() {
+          _wargaTotal = items.length;
+          _wargaTerverifikasi = items
+              .where(
+                (w) => w['status_verifikasi']?.toString() == 'terverifikasi',
+              )
+              .length;
+        });
+      }
+    } catch (_) {
+      // Biarkan nilai nol bila server tidak dapat dihubungi.
+    }
+  }
+
+  String? _jam(dynamic value) {
+    final teks = value?.toString().trim() ?? '';
+    if (teks.isEmpty) return null;
+    return teks.length >= 5 ? teks.substring(0, 5) : teks;
+  }
+
+  String _angka(num value, {int desimal = 0}) {
+    final teks = value.toStringAsFixed(desimal);
+    final bagian = teks.split('.');
+    final bulat = bagian[0];
+    final hasil = StringBuffer();
+
+    for (var i = 0; i < bulat.length; i++) {
+      if (i > 0 && (bulat.length - i) % 3 == 0) hasil.write('.');
+      hasil.write(bulat[i]);
+    }
+
+    return bagian.length > 1 ? '$hasil,${bagian[1]}' : hasil.toString();
+  }
+
+  String _formatRupiah(num value) => 'Rp ${_angka(value)}';
+
+  String _formatTanggal(DateTime? tanggal) {
+    if (tanggal == null) return '-';
+
+    const namaHari = [
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
+    ];
+    const namaBulan = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+
+    return '${namaHari[tanggal.weekday - 1]}, ${tanggal.day} '
+        '${namaBulan[tanggal.month - 1]} ${tanggal.year}';
   }
 
   String get _inisial {
@@ -95,24 +219,142 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
     ),
   ];
 
-  // ====== UBAH NOMOR WHATSAPP ======
-  Future<void> _ubahNomor(BuildContext context) async {
-    final hasil = await showDialog<String>(
+  // ====== VERIFIKASI / UBAH NOMOR WHATSAPP ======
+  void _ubahNomor() {
+    _nomorHpController.text = _whatsapp ?? '';
+    _nomorHpController.selection = TextSelection.collapsed(
+      offset: _nomorHpController.text.length,
+    );
+    _nomorHpFocus.requestFocus();
+  }
+
+  void _pesan(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _verifikasiNomor() async {
+    final nomor = _nomorHpController.text.replaceAll(RegExp(r'\D'), '');
+
+    if (nomor.isEmpty) {
+      _pesan('Nomor WhatsApp wajib diisi.');
+      return;
+    }
+
+    setState(() => _mengirimOtp = true);
+
+    try {
+      final request = await ApiClient.requestPhoneChange(nomor);
+      if (!mounted) return;
+
+      if (!request.isSuccess) {
+        _pesan(request.firstError);
+        return;
+      }
+
+      final devCode = request.body['dev_code']?.toString();
+      final kode = await showDialog<String>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) => OtpWhatsappDialog(
+          nomor: nomor,
+          devCode: devCode,
+          primaryColor: darkGreen,
+          accentColor: ProfilPengurusScreen.mint,
+          kirimUlang: () => ApiClient.requestPhoneChange(nomor),
+        ),
+      );
+      if (kode == null || !mounted) return;
+
+      final konfirmasi = await ApiClient.confirmPhoneChange(
+        noHp: nomor,
+        code: kode,
+      );
+      if (!mounted) return;
+
+      if (!konfirmasi.isSuccess) {
+        _pesan(konfirmasi.firstError);
+        return;
+      }
+
+      final data = konfirmasi.data;
+      final wa = (data?['whatsapp'] ?? data?['no_hp'])?.toString().trim();
+      final nomorFinal = (wa == null || wa.isEmpty) ? nomor : wa;
+
+      setState(() {
+        _whatsapp = nomorFinal;
+        _nomorWa.value = nomorFinal;
+        _nomorHpController.text = nomorFinal;
+      });
+
+      _pesan('Nomor WhatsApp berhasil diverifikasi.');
+    } catch (_) {
+      _pesan('Tidak bisa terhubung ke server. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _mengirimOtp = false);
+    }
+  }
+
+  Future<void> _kirimTautanReset() async {
+    if (_whatsapp == null) {
+      _pesan('Verifikasi nomor WhatsApp terlebih dahulu.');
+      return;
+    }
+
+    setState(() => _mengirimTautan = true);
+
+    try {
+      final res = await ApiClient.requestPasswordResetLink();
+      if (!mounted) return;
+
+      if (!res.isSuccess) {
+        _pesan(res.firstError);
+        return;
+      }
+
+      final devLink = res.body['dev_link']?.toString();
+
+      if (devLink != null && devLink.isNotEmpty) {
+        await _tampilkanTautanUji(devLink);
+        return;
+      }
+
+      _pesan('Tautan reset telah dikirim ke WhatsApp Anda.');
+    } catch (_) {
+      _pesan('Tidak bisa terhubung ke server. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _mengirimTautan = false);
+    }
+  }
+
+  Future<void> _tampilkanTautanUji(String link) async {
+    await showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => _UbahNomorDialog(nomorAwal: _nomorWa.value),
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tautan Reset (Mode Uji)'),
+        content: SelectableText(link, style: const TextStyle(fontSize: 12)),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: link));
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+            },
+            child: const Text('Salin'),
+          ),
+          TextButton(
+            onPressed: () async {
+              final uri = Uri.tryParse(link);
+              if (uri != null) {
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              }
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+            },
+            child: const Text('Buka Tautan'),
+          ),
+        ],
+      ),
     );
-
-    if (hasil == null) return;
-
-    // Perubahan nomor pengurus diproses admin; UI menyimpan sementara.
-    _nomorWa.value = hasil;
-
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nomor WhatsApp berhasil diubah')),
-      );
-    }
   }
 
   // ====== LOGOUT ======
@@ -383,7 +625,7 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
               ),
               const SizedBox(height: 2),
               const Text(
-                'Koordinator Unit Posko RW 08',
+                'Pengurus Bank Sampah',
                 style: TextStyle(color: Colors.white, fontSize: 13.5),
               ),
               const SizedBox(height: 2),
@@ -477,6 +719,87 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
         ),
         const SizedBox(height: 14),
 
+        // Input nomor WhatsApp untuk verifikasi OTP.
+        const Text(
+          'Nomor WhatsApp',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _nomorHpController,
+          focusNode: _nomorHpFocus,
+          keyboardType: TextInputType.phone,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(15),
+          ],
+          decoration: InputDecoration(
+            hintText: '08xxxxxxxxxx',
+            prefixIcon: const Icon(
+              Icons.phone_outlined,
+              color: darkGreen,
+              size: 22,
+            ),
+            filled: true,
+            fillColor: greyTile,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: darkGreen, width: 1.4),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          height: 46,
+          child: ElevatedButton.icon(
+            onPressed: _mengirimOtp ? null : _verifikasiNomor,
+            icon: _mengirimOtp
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.verified_outlined, size: 18),
+            label: Text(
+              _mengirimOtp
+                  ? 'Mengirim OTP...'
+                  : _whatsapp == null
+                  ? 'Verifikasi Nomor'
+                  : 'Perbarui & Verifikasi Nomor',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: darkGreen,
+              foregroundColor: Colors.white,
+              elevation: 2,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Kode OTP akan dikirim ke nomor ini melalui WhatsApp.',
+          style: TextStyle(fontSize: 10, color: greyText),
+        ),
+        const SizedBox(height: 14),
+
         // Label nomor
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -524,7 +847,7 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
               if (_whatsapp != null)
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => _ubahNomor(context),
+                  onTap: _ubahNomor,
                   child: const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                     child: Text(
@@ -569,8 +892,8 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
         ),
         const SizedBox(height: 6),
         const Text(
-          'Tekan tombol di bawah untuk mecoba pengiriman tautan\n'
-          'token keamanan riset sandi ke nomor WhatsApp Anda.',
+          'Tekan tombol di bawah untuk mengirim tautan atur ulang sandi\n'
+          'ke nomor WhatsApp yang sudah terverifikasi.',
           style: TextStyle(fontSize: 10.5, color: Colors.black87),
         ),
         const SizedBox(height: 12),
@@ -579,17 +902,25 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
           width: double.infinity,
           height: 48,
           child: ElevatedButton.icon(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Simulasi: tautan reset dikirim ke WhatsApp'),
-                ),
-              );
-            },
-            icon: const Icon(Icons.link, size: 20),
-            label: const Text(
-              'Kirim Tautan Reset Password Ke WhatsApp',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+            onPressed: _mengirimTautan ? null : _kirimTautanReset,
+            icon: _mengirimTautan
+                ? const SizedBox(
+                    width: 19,
+                    height: 19,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.link, size: 20),
+            label: Text(
+              _mengirimTautan
+                  ? 'Mengirim tautan...'
+                  : 'Kirim Tautan Reset Password Ke WhatsApp',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             style: ElevatedButton.styleFrom(
               backgroundColor: darkGreen,
@@ -606,19 +937,19 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
   );
 
   // ====== KINERJA POSKO ======
-  Widget _kinerjaHeader() => const Row(
+  Widget _kinerjaHeader() => Row(
     children: [
-      Icon(Icons.bar_chart, color: Colors.black87, size: 26),
-      SizedBox(width: 10),
-      Expanded(
+      const Icon(Icons.bar_chart, color: Colors.black87, size: 26),
+      const SizedBox(width: 10),
+      const Expanded(
         child: Text(
-          'Kinerja Posko Hari Ini',
+          'Kinerja Posko',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
       ),
       Text(
-        'Sabtu, 26 Sept 2026',
-        style: TextStyle(
+        _formatTanggal(DateTime.now()),
+        style: const TextStyle(
           fontSize: 10.5,
           fontWeight: FontWeight.bold,
           color: darkGreen,
@@ -627,7 +958,7 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
     ],
   );
 
-  Widget _kinerjaRow() => const IntrinsicHeight(
+  Widget _kinerjaRow() => IntrinsicHeight(
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -636,41 +967,42 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
             icon: Icons.groups,
             iconBg: Colors.transparent,
             iconColor: Colors.black87,
-            nilai: '18',
+            nilai: '$_wargaTerverifikasi',
             nilaiColor: Colors.black,
-            label: 'Warga Selesai',
-            sub: 'Target: 24',
+            label: 'Warga Terverifikasi',
+            sub: 'dari $_wargaTotal Warga',
           ),
         ),
-        SizedBox(width: 10),
+        const SizedBox(width: 10),
         Expanded(
           child: _KinerjaCard(
             icon: Icons.balance,
-            iconBg: Color(0xFF59C8A8),
+            iconBg: const Color(0xFF59C8A8),
             iconColor: darkGreen,
-            nilai: '142.5 kg',
+            nilai:
+                '${_angka(_tonaseMasuk, desimal: _tonaseMasuk % 1 == 0 ? 0 : 1)} kg',
             nilaiColor: darkGreen,
             label: 'Tonase Masuk',
-            sub: '3 Jenis Pilah',
+            sub: '$_jenisPilah Jenis Pilah',
           ),
         ),
-        SizedBox(width: 10),
+        const SizedBox(width: 10),
         Expanded(
           child: _KinerjaCard(
             icon: Icons.payments_outlined,
-            iconBg: Color(0xFFFFCA72),
-            iconColor: Color(0xFF8B6508),
-            nilai: 'Rp 486.000',
+            iconBg: const Color(0xFFFFCA72),
+            iconColor: const Color(0xFF8B6508),
+            nilai: _formatRupiah(_kasKeluar),
             nilaiColor: Colors.black,
             label: 'Kas Keluar',
-            sub: 'Tunai',
+            sub: 'Bulan Ini',
           ),
         ),
       ],
     ),
   );
 
-  // ====== POSKO PENIMBANGAN ======
+  // ====== JADWAL PENIMBANGAN BERIKUTNYA ======
   Widget _poskoCard() => Container(
     width: double.infinity,
     padding: const EdgeInsets.all(14),
@@ -699,27 +1031,34 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
               ),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Lokasi Penimbangan Hari Ini',
+                  const Text(
+                    'Jadwal Penimbangan Berikutnya',
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.bold,
                       color: darkGreen,
                     ),
                   ),
-                  SizedBox(height: 2),
+                  const SizedBox(height: 2),
                   Text(
-                    'Balai Warga RW 08',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    _jadwalBerikutnya == null
+                        ? 'Belum ada jadwal'
+                        : _formatTanggal(_jadwalBerikutnya),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                  SizedBox(height: 2),
+                  const SizedBox(height: 2),
                   Text(
-                    'Jl. Bougenville No. 1, Plamo Garden',
-                    style: TextStyle(fontSize: 10.5, color: greyText),
+                    _jadwalBerikutnya == null
+                        ? 'Jadwal akan tampil setelah diterbitkan pengurus'
+                        : '${_jadwalMulai ?? '-'} - ${_jadwalSelesai ?? '-'} WIB',
+                    style: const TextStyle(fontSize: 10.5, color: greyText),
                   ),
                 ],
               ),
@@ -727,18 +1066,23 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        const Row(
+        Row(
           children: [
-            Icon(Icons.schedule, size: 20, color: darkGreen),
-            SizedBox(width: 8),
-            Text(
+            const Icon(Icons.schedule, size: 20, color: darkGreen),
+            const SizedBox(width: 8),
+            const Text(
               'Jadwal Operasional:',
               style: TextStyle(fontSize: 11.5, color: Colors.black87),
             ),
-            Spacer(),
+            const Spacer(),
             Text(
-              'Sabtu, 09.00 - 12.00 WIB',
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+              _jadwalBerikutnya == null
+                  ? '-'
+                  : '${_jadwalMulai ?? '-'} - ${_jadwalSelesai ?? '-'} WIB',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ],
         ),
@@ -789,7 +1133,7 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
       onTap: (index) {
         if (index == 4) return;
 
-        Widget? tujuan;
+        late final Widget tujuan;
         switch (index) {
           case 0:
             tujuan = const VerifikasiWargaScreen();
@@ -800,25 +1144,13 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
           case 2:
             tujuan = const KelolaAntrianPengumumanScreen();
             break;
-          case 3:
+          default:
             tujuan = const RekapGabunganScreen();
-            break;
-        }
-
-        if (tujuan == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Halaman "${_labelNav[index]}" belum tersedia (tahap front-end)',
-              ),
-            ),
-          );
-          return;
         }
 
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (context) => tujuan!),
+          MaterialPageRoute(builder: (context) => tujuan),
         );
       },
       items: const [
@@ -911,236 +1243,6 @@ class _KinerjaCard extends StatelessWidget {
             style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// ====== DIALOG UBAH NOMOR WHATSAPP ======
-class _UbahNomorDialog extends StatefulWidget {
-  final String nomorAwal;
-  const _UbahNomorDialog({required this.nomorAwal});
-
-  @override
-  State<_UbahNomorDialog> createState() => _UbahNomorDialogState();
-}
-
-class _UbahNomorDialogState extends State<_UbahNomorDialog> {
-  final TextEditingController _controller = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  // 083409685634 -> 0834-0968-5634
-  String _format(String digits) {
-    final bagian = <String>[];
-    for (var i = 0; i < digits.length; i += 4) {
-      final akhir = (i + 4 > digits.length) ? digits.length : i + 4;
-      bagian.add(digits.substring(i, akhir));
-    }
-    return bagian.join('-');
-  }
-
-  void _simpan() {
-    final digits = _controller.text.replaceAll(RegExp(r'\D'), '');
-
-    if (digits.isEmpty) {
-      setState(() => _error = 'Nomor WhatsApp wajib diisi');
-      return;
-    }
-    if (!digits.startsWith('0')) {
-      setState(() => _error = 'Nomor harus diawali angka 0');
-      return;
-    }
-    if (digits.length < 10 || digits.length > 13) {
-      setState(() => _error = 'Nomor harus 10–13 digit');
-      return;
-    }
-
-    final nomorBaru = _format(digits);
-    if (nomorBaru == widget.nomorAwal) {
-      setState(() => _error = 'Nomor sama dengan nomor saat ini');
-      return;
-    }
-
-    Navigator.pop(context, nomorBaru);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: const Color(0xFFFFFBFA),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 30),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Ikon dalam lingkaran mint
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  color: ProfilPengurusScreen.mint.withValues(alpha: 0.5),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.phone_iphone,
-                  color: ProfilPengurusScreen.darkGreen,
-                  size: 28,
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              const Text(
-                'Ubah Nomor WhatsApp',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              Text.rich(
-                TextSpan(
-                  style: const TextStyle(
-                    fontSize: 13,
-                    height: 1.4,
-                    color: Colors.black87,
-                  ),
-                  children: [
-                    const TextSpan(text: 'Nomor saat ini: '),
-                    TextSpan(
-                      text: widget.nomorAwal,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    const TextSpan(
-                      text: '\nMasukkan nomor baru untuk pemulihan sandi pengurus.',
-                    ),
-                  ],
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 18),
-
-              TextField(
-                controller: _controller,
-                autofocus: true,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(13),
-                ],
-                onChanged: (_) {
-                  if (_error != null) setState(() => _error = null);
-                },
-                onSubmitted: (_) => _simpan(),
-                style: const TextStyle(fontSize: 14, letterSpacing: 0.5),
-                decoration: InputDecoration(
-                  hintText: 'Contoh: 081234567890',
-                  hintStyle: const TextStyle(
-                    fontSize: 13,
-                    color: ProfilPengurusScreen.greyText,
-                  ),
-                  errorText: _error,
-                  prefixIcon: const Icon(
-                    Icons.phone_outlined,
-                    color: ProfilPengurusScreen.darkGreen,
-                    size: 20,
-                  ),
-                  filled: true,
-                  fillColor: ProfilPengurusScreen.greyTile,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 14,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: ProfilPengurusScreen.darkGreen,
-                      width: 1.5,
-                    ),
-                  ),
-                  errorBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: ProfilPengurusScreen.merah,
-                    ),
-                  ),
-                  focusedErrorBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: ProfilPengurusScreen.merah,
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFE0E0E0),
-                        foregroundColor: Colors.black,
-                        elevation: 3,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text(
-                        'Batal',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _simpan,
-                      icon: const Icon(Icons.check, size: 14),
-                      label: const Text(
-                        'Simpan',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: ProfilPengurusScreen.darkGreen,
-                        foregroundColor: Colors.white,
-                        elevation: 3,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

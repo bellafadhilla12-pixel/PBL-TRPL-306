@@ -155,6 +155,11 @@ class ApiClient {
     return patch('/profile/whatsapp', {'no_hp': noHp, 'code': code});
   }
 
+  /// Minta tautan reset sandi sekali pakai untuk pengurus/UBS.
+  static Future<ApiResponse> requestPasswordResetLink() {
+    return post('/profile/password-reset-link');
+  }
+
   static Future<ApiResponse> lupaSandi(String username) {
     return post('/password/forgot', {'username': username});
   }

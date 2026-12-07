@@ -17,7 +17,16 @@ class Pengurus extends Model
     protected $fillable = [
         'id_user',
         'nama',
+        'no_hp',
+        'whatsapp_verified_at',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'whatsapp_verified_at' => 'datetime',
+        ];
+    }
 
     public function user(): BelongsTo
     {
