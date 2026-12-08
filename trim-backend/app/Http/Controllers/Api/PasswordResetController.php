@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\Warga;
 use App\Services\OtpService;
+use App\Services\WhatsApp\WhatsAppGateway;
 use App\Support\PhoneNumber;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,7 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class PasswordResetController extends Controller
 {
-    public function __construct(private OtpService $otp) {}
+    public function __construct(
+        private OtpService $otp,
+        private WhatsAppGateway $whatsapp,
+    ) {}
 
     /**
      * POST /api/password/forgot
@@ -52,7 +56,33 @@ class PasswordResetController extends Controller
         $destination = $user->warga?->no_hp
             ?? (PhoneNumber::isPhoneLike((string) $user->username) ? (string) $user->username : null);
 
-        $code = $this->otp->issue($user, OtpService::PURPOSE_RESET_PASSWORD, $destination);
+        $issued = $this->otp->issue($user, OtpService::PURPOSE_RESET_PASSWORD, $destination);
+
+        if ($destination !== null) {
+            $delivery = $this->whatsapp->send(
+                $destination,
+                OtpService::message(OtpService::PURPOSE_RESET_PASSWORD, $issued->code),
+            );
+
+            $this->otp->recordDelivery(
+                $issued->idToken,
+                $delivery->sent,
+                $delivery->messageId,
+                $delivery->error,
+                $delivery->simulated,
+            );
+
+            if (! $delivery->sent) {
+                $this->otp->consume($issued->idToken);
+
+                throw ValidationException::withMessages([
+                    'username' => [
+                        'Kode reset gagal dikirim ke WhatsApp. '
+                        .'Pastikan nomor aktif lalu coba lagi.',
+                    ],
+                ]);
+            }
+        }
 
         AuditLog::record(
             action: 'password_reset_requested',
@@ -71,7 +101,7 @@ class PasswordResetController extends Controller
         ];
 
         if (app()->environment(['local', 'testing'])) {
-            $payload['dev_code'] = $code;
+            $payload['dev_code'] = $issued->code;
         }
 
         return response()->json($payload);

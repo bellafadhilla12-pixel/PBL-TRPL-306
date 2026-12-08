@@ -32,6 +32,7 @@ class WargaProfileService
             'nama' => $user->username,
             'whatsapp' => null,
             'no_hp' => null,
+            'whatsapp_verified' => false,
             'alamat' => null,
             'blok' => null,
             'nomor_rumah' => null,
@@ -45,6 +46,9 @@ class WargaProfileService
             'detail_tempat_tinggal' => null,
             'status_verifikasi' => null,
             'tanggal_gabung' => null,
+            'whatsapp_group_link' => null,
+            'whatsapp_group_joined' => false,
+            'whatsapp_group_joined_at' => null,
             'lama_gabung_bulan' => 0,
             'total_setoran' => 0,
             'total_berat_kg' => 0,
@@ -60,8 +64,14 @@ class WargaProfileService
 
         if ($user->role === 'pengurus' && $user->pengurus) {
             $payload['nama'] = $user->pengurus->nama;
+            $payload['whatsapp'] = $user->pengurus->no_hp;
+            $payload['no_hp'] = $user->pengurus->no_hp;
+            $payload['whatsapp_verified'] = $user->pengurus->whatsapp_verified_at !== null;
         } elseif ($user->role === 'ubs' && $user->ubs) {
             $payload['nama'] = $user->ubs->nama;
+            $payload['whatsapp'] = $user->ubs->no_hp;
+            $payload['no_hp'] = $user->ubs->no_hp;
+            $payload['whatsapp_verified'] = $user->ubs->whatsapp_verified_at !== null;
         }
 
         return $payload;
@@ -84,6 +94,7 @@ class WargaProfileService
             'nama' => $warga->nama,
             'whatsapp' => $warga->no_hp,
             'no_hp' => $warga->no_hp,
+            'whatsapp_verified' => filled($warga->no_hp),
             'alamat' => $this->alamatLengkap($warga),
             'blok' => $warga->blok,
             'nomor_rumah' => $warga->nomor_rumah,
@@ -97,6 +108,9 @@ class WargaProfileService
             'detail_tempat_tinggal' => $warga->detail_tempat_tinggal,
             'status_verifikasi' => $warga->status_verifikasi,
             'tanggal_gabung' => $tanggalGabung?->toDateString(),
+            'whatsapp_group_link' => config('services.whatsapp.group_invite_url'),
+            'whatsapp_group_joined' => $warga->sudahGabungGrup(),
+            'whatsapp_group_joined_at' => $warga->whatsapp_group_joined_at?->toIso8601String(),
             'lama_gabung_bulan' => $tanggalGabung
                 ? max(0, (int) $tanggalGabung->startOfDay()->diffInMonths(Carbon::today()))
                 : 0,

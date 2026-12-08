@@ -34,7 +34,7 @@ php artisan key:generate
 
 Skema **wajib** memakai file `C:\laragon\www\trimset.sql` apa adanya. Jangan membuat ulang tabel domain lewat migrasi Laravel.
 
-Lewat phpMyAdmin: pilih **Import** → `trimset.sql`.
+Lewat phpMyAdmin: pilih **Import** → `trimset.sql`.1
 
 Atau lewat CLI MySQL:
 

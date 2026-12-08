@@ -10,9 +10,10 @@ use Illuminate\Validation\ValidationException;
 /**
  * OTP 6 digit untuk reset password dan perubahan nomor WhatsApp.
  *
- * Pengiriman pesan ke WhatsApp sengaja tidak ditangani di sini agar
- * gateway eksternal dapat dipasang terpisah. Pada environment
- * local/testing kode dikembalikan sebagai dev_code oleh controller.
+ * Pengiriman pesan ditangani App\Services\WhatsApp\WhatsAppGateway agar
+ * vendor gateway dapat diganti tanpa mengubah aturan OTP. Pada
+ * environment local/testing kode dikembalikan sebagai dev_code oleh
+ * controller.
  */
 class OtpService
 {
@@ -27,18 +28,18 @@ class OtpService
     /**
      * Buat kode baru dan batalkan kode lama yang belum terpakai.
      */
-    public function issue(User $user, string $purpose, ?string $destination = null): string
+    public function issue(User $user, string $purpose, ?string $destination = null): OtpIssued
     {
         $code = (string) random_int(100000, 999999);
 
-        DB::transaction(function () use ($user, $purpose, $destination, $code): void {
+        $idToken = DB::transaction(function () use ($user, $purpose, $destination, $code): int {
             DB::table('password_reset_tokens')
                 ->where('id_user', $user->id_user)
                 ->where('purpose', $purpose)
                 ->whereNull('used_at')
                 ->update(['used_at' => now()]);
 
-            DB::table('password_reset_tokens')->insert([
+            return (int) DB::table('password_reset_tokens')->insertGetId([
                 'id_user' => $user->id_user,
                 'purpose' => $purpose,
                 'destination' => $destination,
@@ -49,7 +50,43 @@ class OtpService
             ]);
         });
 
-        return $code;
+        return new OtpIssued($code, $idToken);
+    }
+
+    /**
+     * Catat hasil pengiriman pada baris OTP yang sama.
+     */
+    public function recordDelivery(
+        int $idToken,
+        bool $sent,
+        ?string $messageId = null,
+        ?string $error = null,
+        bool $simulated = false,
+    ): void {
+        DB::table('password_reset_tokens')
+            ->where('id_token', $idToken)
+            ->update([
+                'sent_at' => $sent ? now() : null,
+                'delivery_status' => $simulated
+                    ? 'simulated'
+                    : ($sent ? 'sent' : 'failed'),
+                'delivery_error' => $error,
+                'provider_message_id' => $messageId,
+            ]);
+    }
+
+    /**
+     * Isi pesan WhatsApp untuk kode OTP.
+     */
+    public static function message(string $purpose, string $code): string
+    {
+        $aksi = $purpose === self::PURPOSE_CHANGE_PHONE
+            ? 'perubahan nomor WhatsApp'
+            : 'reset kata sandi';
+
+        return 'Kode OTP TRIM untuk '.$aksi.': '.$code
+            .'. Berlaku '.self::EXPIRY_MINUTES
+            .' menit. Jangan bagikan kode ini kepada siapa pun.';
     }
 
     /**

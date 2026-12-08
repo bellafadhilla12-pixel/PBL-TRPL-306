@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../services/api_client.dart';
 import '../../services/profile_store.dart';
+import '../../widgets/otp_whatsapp_dialog.dart';
 import 'login_warga_screen.dart';
 import 'dompet_warga.dart' show DompetPage;
 import 'beranda_warga_screen.dart';
@@ -50,60 +51,75 @@ class _ProfilWargaScreenState extends State<ProfilWargaScreen> {
   ];
 
   Future<void> _gantiNomor(ProfilWarga profil) async {
-    final nomorBaru = await showDialog<String>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => _GantiNomorDialog(nomorAwal: profil.noHp),
-    );
-    if (nomorBaru == null || !mounted) return;
+    String? errorAwal;
+    String? nomorBaru;
 
-    final normal = ProfileStore.normalisasiNomor(nomorBaru);
-    if (normal == ProfileStore.normalisasiNomor(profil.noHp)) {
-      _pesan('Nomor baru sama dengan nomor saat ini.');
-      return;
-    }
+    while (true) {
+      if (!mounted) return;
 
-    late final ApiResponse request;
-    try {
-      request = await ApiClient.requestPhoneChange(normal);
-    } catch (_) {
-      _pesan('Tidak bisa terhubung ke server. Coba lagi.');
-      return;
-    }
-    if (!mounted) return;
-    if (!request.isSuccess) {
-      _pesan(request.firstError);
-      return;
-    }
-
-    final devCode = request.body['dev_code']?.toString();
-    final kode = await showDialog<String>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (_) => _OtpDialog(nomor: normal, devCode: devCode),
-    );
-    if (kode == null || !mounted) return;
-
-    late final ApiResponse konfirmasi;
-    try {
-      konfirmasi = await ApiClient.confirmPhoneChange(
-        noHp: normal,
-        code: kode,
+      nomorBaru = await showDialog<String>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) =>
+            _GantiNomorDialog(nomorAwal: profil.noHp, errorAwal: errorAwal),
       );
-    } catch (_) {
-      _pesan('Tidak bisa terhubung ke server. Coba lagi.');
+      if (nomorBaru == null || !mounted) return;
+
+      final normal = ProfileStore.normalisasiNomor(nomorBaru);
+      if (normal == ProfileStore.normalisasiNomor(profil.noHp)) {
+        errorAwal = 'Nomor baru sama dengan nomor saat ini.';
+        continue;
+      }
+
+      late final ApiResponse request;
+      try {
+        request = await ApiClient.requestPhoneChange(normal);
+      } catch (_) {
+        errorAwal = 'Tidak bisa terhubung ke server. Coba lagi.';
+        continue;
+      }
+      if (!mounted) return;
+      if (!request.isSuccess) {
+        errorAwal = request.firstError;
+        continue;
+      }
+
+      final devCode = request.body['dev_code']?.toString();
+      final kode = await showDialog<String>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: 0.45),
+        builder: (_) => OtpWhatsappDialog(
+          nomor: normal,
+          devCode: devCode,
+          primaryColor: ProfilWargaScreen.darkGreen,
+          accentColor: ProfilWargaScreen.mint,
+          kirimUlang: () => ApiClient.requestPhoneChange(normal),
+        ),
+      );
+      if (kode == null || !mounted) return;
+
+      late final ApiResponse konfirmasi;
+      try {
+        konfirmasi = await ApiClient.confirmPhoneChange(
+          noHp: normal,
+          code: kode,
+        );
+      } catch (_) {
+        _pesan('Tidak bisa terhubung ke server. Coba lagi.');
+        return;
+      }
+      if (!mounted) return;
+
+      if (!konfirmasi.isSuccess) {
+        _pesan(konfirmasi.firstError);
+        return;
+      }
+
+      await ProfileStore.refresh();
+      if (!mounted) return;
+      _pesan('Nomor WhatsApp berhasil diperbarui.');
       return;
     }
-    if (!mounted) return;
-
-    if (!konfirmasi.isSuccess) {
-      _pesan(konfirmasi.firstError);
-      return;
-    }
-
-    await ProfileStore.refresh();
-    if (!mounted) return;
-    _pesan('Nomor WhatsApp berhasil diperbarui.');
   }
 
   void _pesan(String text) {
@@ -180,8 +196,7 @@ class _ProfilWargaScreenState extends State<ProfilWargaScreen> {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const TextSpan(
-                      text:
-                          ' akan diakhiri. Anda perlu masuk kembali untuk mengakses beranda dan dompet.',
+                      text: ' akan diakhiri. Anda perlu masuk kembali untuk mengakses beranda dan dompet.',
                     ),
                   ],
                 ),
@@ -411,10 +426,7 @@ class _ProfilWargaScreenState extends State<ProfilWargaScreen> {
                   const SizedBox(height: 3),
                   Text(
                     profil.rtRw,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                    ),
+                    style: const TextStyle(color: Colors.white, fontSize: 11.5),
                   ),
                 ],
               ),
@@ -1009,7 +1021,8 @@ class _StatBox extends StatelessWidget {
 /// divalidasi; penyimpanan tetap menunggu OTP dari server.
 class _GantiNomorDialog extends StatefulWidget {
   final String nomorAwal;
-  const _GantiNomorDialog({required this.nomorAwal});
+  final String? errorAwal;
+  const _GantiNomorDialog({required this.nomorAwal, this.errorAwal});
 
   @override
   State<_GantiNomorDialog> createState() => _GantiNomorDialogState();
@@ -1018,6 +1031,12 @@ class _GantiNomorDialog extends StatefulWidget {
 class _GantiNomorDialogState extends State<_GantiNomorDialog> {
   final TextEditingController _controller = TextEditingController();
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _error = widget.errorAwal;
+  }
 
   @override
   void dispose() {
@@ -1090,8 +1109,7 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const TextSpan(
-                      text:
-                          '\nMasukkan nomor baru. Kode OTP akan diminta untuk verifikasi.',
+                      text: '\nMasukkan nomor baru. Kode OTP akan diminta untuk verifikasi.',
                     ),
                   ],
                 ),
@@ -1195,171 +1213,6 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
                         backgroundColor: ProfilWargaScreen.darkGreen,
                         foregroundColor: Colors.white,
                         elevation: 3,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Dialog verifikasi OTP 6 digit.
-class _OtpDialog extends StatefulWidget {
-  final String nomor;
-  final String? devCode;
-  const _OtpDialog({required this.nomor, this.devCode});
-
-  @override
-  State<_OtpDialog> createState() => _OtpDialogState();
-}
-
-class _OtpDialogState extends State<_OtpDialog> {
-  final TextEditingController _controller = TextEditingController();
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.devCode != null) {
-      _controller.text = widget.devCode!;
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _verifikasi() {
-    final kode = _controller.text.trim();
-    if (kode.length != 6) {
-      setState(() => _error = 'Kode OTP harus 6 digit');
-      return;
-    }
-    Navigator.pop(context, kode);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: const Color(0xFFFFFBFA),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 30),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      child: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  color: ProfilWargaScreen.mint.withValues(alpha: 0.5),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.verified_user_outlined,
-                  color: ProfilWargaScreen.darkGreen,
-                  size: 28,
-                ),
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Verifikasi Kode OTP',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Masukkan 6 digit kode untuk nomor ${widget.nomor}.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12.5, color: Colors.black87),
-              ),
-              if (widget.devCode != null) ...[
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: ProfilWargaScreen.orange.withValues(alpha: 0.55),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    'Mode demo: kode OTP ${widget.devCode}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              TextField(
-                controller: _controller,
-                autofocus: true,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                maxLength: 6,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                onChanged: (_) {
-                  if (_error != null) setState(() => _error = null);
-                },
-                onSubmitted: (_) => _verifikasi(),
-                style: const TextStyle(
-                  fontSize: 22,
-                  letterSpacing: 8,
-                  fontWeight: FontWeight.bold,
-                ),
-                decoration: InputDecoration(
-                  counterText: '',
-                  hintText: '000000',
-                  errorText: _error,
-                  filled: true,
-                  fillColor: ProfilWargaScreen.greyTile,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFE0E0E0),
-                        foregroundColor: Colors.black,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text('Batal'),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _verifikasi,
-                      icon: const Icon(Icons.check, size: 15),
-                      label: const Text('Simpan'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: ProfilWargaScreen.darkGreen,
-                        foregroundColor: Colors.white,
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),

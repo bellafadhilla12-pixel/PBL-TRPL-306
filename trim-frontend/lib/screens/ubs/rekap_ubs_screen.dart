@@ -67,63 +67,9 @@ class RekapUbsScreen extends StatefulWidget {
 }
 
 class _RekapUbsScreenState extends State<RekapUbsScreen> {
-  List<KategoriSampah> kategori = [
-    KategoriSampah(
-      nama: 'Plastik',
-      kode: 'P1-P24',
-      warna: const Color(0xFF0E755E),
-      nilai: 300000,
-      hargaPerKg: 12000,
-    ),
-    KategoriSampah(
-      nama: 'Logam & Besi',
-      kode: 'C1-C3',
-      warna: const Color(0xFFF6A21D),
-      nilai: 500000,
-      hargaPerKg: 20000,
-    ),
-    KategoriSampah(
-      nama: 'Kertas & Kardus',
-      kode: 'K1-K5',
-      warna: const Color(0xFF526F16),
-      nilai: 200000,
-      hargaPerKg: 15000,
-    ),
-    KategoriSampah(
-      nama: 'Minyak Jelantah',
-      kode: 'MJ',
-      warna: const Color(0xFF805A1F),
-      nilai: 0,
-      hargaPerKg: 8000,
-    ),
-  ];
+  List<KategoriSampah> kategori = [];
 
-  List<SetoranSampah> setoran = [
-    SetoranSampah(
-      nama: 'Vania Desinta',
-      berat: '5 Kg',
-      nilai: 12000,
-      kategori: 'Plastik',
-    ),
-    SetoranSampah(
-      nama: 'Hendra Wijaya',
-      berat: '4.5 Kg',
-      nilai: 14000,
-      kategori: 'Logam & Besi',
-    ),
-    SetoranSampah(
-      nama: 'Agustina',
-      berat: '3 Kg',
-      nilai: 20000,
-      kategori: 'Kertas & Kardus',
-    ),
-    SetoranSampah(
-      nama: 'Bagus Stan',
-      berat: '2 Kg',
-      nilai: 10000,
-      kategori: 'Minyak Jelantah',
-    ),
-  ];
+  List<SetoranSampah> setoran = [];
 
   int get totalNilai => kategori.fold(0, (total, item) => total + item.nilai);
 
@@ -184,7 +130,7 @@ class _RekapUbsScreenState extends State<RekapUbsScreen> {
         });
       }
     } catch (_) {
-      // Data demo tetap tampil bila server belum menyala.
+      // Biarkan kosong bila server tidak dapat dihubungi.
     }
   }
 
@@ -247,7 +193,7 @@ class _RekapUbsScreenState extends State<RekapUbsScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: const Text(
-                  '● PANEL BENDAHARA RT 04 PLAMO',
+                  '● PANEL BENDAHARA RW 08 PLAMO',
                   style: TextStyle(
                     fontSize: 10,
                     color: ubsGreen,
@@ -365,7 +311,18 @@ class _RekapUbsScreenState extends State<RekapUbsScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          ...kategori.map(kartuKategori),
+          if (kategori.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Text(
+                  'Belum ada data rekap sampah bulan ini.',
+                  style: TextStyle(fontSize: 12, color: Colors.black45),
+                ),
+              ),
+            )
+          else
+            ...kategori.map(kartuKategori),
         ],
       ),
     );
@@ -394,7 +351,7 @@ class _RekapUbsScreenState extends State<RekapUbsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${item.nama} (${item.kode})',
+                  item.kode.isEmpty ? item.nama : '${item.nama} (${item.kode})',
                   style: const TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
@@ -458,19 +415,31 @@ class _RekapUbsScreenState extends State<RekapUbsScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          ...setoran.map(kartuSetoran),
+          if (setoran.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Center(
+                child: Text(
+                  'Belum ada setoran sampah bulan ini.',
+                  style: TextStyle(fontSize: 12, color: Colors.black45),
+                ),
+              ),
+            )
+          else
+            ...setoran.map(kartuSetoran),
         ],
       ),
     );
   }
 
   Widget kartuSetoran(SetoranSampah item) {
-    final warna = kategori
-        .firstWhere(
-          (k) => k.nama == item.kategori,
-          orElse: () => kategori.first,
-        )
-        .warna;
+    var warna = ubsGreen;
+    for (final k in kategori) {
+      if (k.nama == item.kategori) {
+        warna = k.warna;
+        break;
+      }
+    }
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),

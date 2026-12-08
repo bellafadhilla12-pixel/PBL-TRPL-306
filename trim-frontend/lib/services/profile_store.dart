@@ -21,6 +21,9 @@ class ProfilWarga {
     this.detailTempatTinggal,
     this.statusVerifikasi,
     this.tanggalGabung,
+    this.whatsappGroupLink,
+    this.whatsappGroupJoinedAt,
+    this.whatsappGroupJoined = false,
     this.lamaGabungBulan = 0,
     this.totalSetoran = 0,
     this.totalBeratKg = 0,
@@ -43,6 +46,9 @@ class ProfilWarga {
   final String? detailTempatTinggal;
   final String? statusVerifikasi;
   final DateTime? tanggalGabung;
+  final String? whatsappGroupLink;
+  final DateTime? whatsappGroupJoinedAt;
+  final bool whatsappGroupJoined;
   final int lamaGabungBulan;
   final int totalSetoran;
   final double totalBeratKg;
@@ -51,6 +57,9 @@ class ProfilWarga {
 
   factory ProfilWarga.fromJson(Map<String, dynamic> json) {
     final tanggal = DateTime.tryParse(json['tanggal_gabung']?.toString() ?? '');
+    final tanggalGabungGrup = DateTime.tryParse(
+      json['whatsapp_group_joined_at']?.toString() ?? '',
+    );
 
     return ProfilWarga(
       nama: json['nama']?.toString() ?? 'Warga',
@@ -68,6 +77,9 @@ class ProfilWarga {
       detailTempatTinggal: _teks(json['detail_tempat_tinggal']),
       statusVerifikasi: _teks(json['status_verifikasi']),
       tanggalGabung: tanggal,
+      whatsappGroupLink: _teks(json['whatsapp_group_link']),
+      whatsappGroupJoinedAt: tanggalGabungGrup,
+      whatsappGroupJoined: json['whatsapp_group_joined'] == true,
       lamaGabungBulan: (json['lama_gabung_bulan'] as num?)?.toInt() ?? 0,
       totalSetoran: (json['total_setoran'] as num?)?.toInt() ?? 0,
       totalBeratKg: (json['total_berat_kg'] as num?)?.toDouble() ?? 0,

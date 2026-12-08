@@ -16,6 +16,9 @@ use App\Models\Ubs;
 use App\Models\User;
 use App\Models\Warga;
 use App\Observers\AuditObserver;
+use App\Services\WhatsApp\FonnteGateway;
+use App\Services\WhatsApp\LogGateway;
+use App\Services\WhatsApp\WhatsAppGateway;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -25,7 +28,20 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Fonnte dipakai bila driver dan token tersedia; selain itu
+        // gateway log agar alur OTP tetap dapat diuji tanpa kredensial.
+        $this->app->singleton(WhatsAppGateway::class, function ($app): WhatsAppGateway {
+            $config = $app['config']->get('services.whatsapp', []);
+
+            if (($config['driver'] ?? 'log') === 'fonnte' && filled($config['token'] ?? null)) {
+                return new FonnteGateway(
+                    (string) ($config['base_url'] ?? 'https://api.fonnte.com'),
+                    (string) $config['token'],
+                );
+            }
+
+            return new LogGateway;
+        });
     }
 
     /**

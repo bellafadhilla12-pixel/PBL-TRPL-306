@@ -71,6 +71,77 @@ Color _warnaKategori(String k) {
   }
 }
 
+// Urutan kelompok besar, sama dengan katalog warga.
+const _urutanKategori = [
+  'PLASTIK',
+  'LOGAM',
+  'KERTAS/KARDUS',
+  'LIMBAH',
+  'LAINNYA',
+];
+
+String _labelKategori(String kategori) {
+  switch (kategori) {
+    case 'PLASTIK':
+      return 'Plastik';
+    case 'LOGAM':
+      return 'Logam';
+    case 'KERTAS/KARDUS':
+      return 'Kertas & Kardus';
+    case 'LIMBAH':
+      return 'Limbah';
+    default:
+      return 'Lainnya';
+  }
+}
+
+int _indeksKategori(String kategori) {
+  final index = _urutanKategori.indexOf(kategori);
+  return index == -1 ? _urutanKategori.length : index;
+}
+
+/// Cadangan bila backend lama belum mengirim field `kelompok`.
+String _kelompokDariNama(String nama) {
+  final n = nama.toLowerCase();
+
+  bool ada(List<String> kata) => kata.any(n.contains);
+
+  if (ada(['aki', 'minyak', 'jelantah', 'limbah', 'oli', 'b3'])) {
+    return 'LIMBAH';
+  }
+  if (ada([
+    'kaleng',
+    'besi',
+    'alma',
+    'aluminium',
+    'logam',
+    'tembaga',
+    'kuningan',
+    'seng',
+  ])) {
+    return 'LOGAM';
+  }
+  if (ada(['karton', 'kardus', 'buku', 'hvs', 'kertas', 'koran', 'duplek'])) {
+    return 'KERTAS/KARDUS';
+  }
+  if (ada([
+    'plastik',
+    'gelas',
+    'cup',
+    'botol',
+    'ember',
+    'tutup',
+    'kresek',
+    'kaset',
+    'hdpe',
+    'asoy',
+  ])) {
+    return 'PLASTIK';
+  }
+
+  return 'LAINNYA';
+}
+
 // ====== DATA KATALOG AWAL ======
 final List<SampahItem> katalogAwal = [];
 
@@ -115,62 +186,51 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
           final id = (k['id'] as num?)?.toInt();
           if (nama.isNotEmpty && id != null) _kategoriIds[nama] = id;
         }
-
-        if (_kategoriIds.isNotEmpty) {
-          _kategori
-            ..clear()
-            ..addAll(_kategoriIds.keys.toList()..sort());
-        }
+        setState(() {});
       }
 
       if (katalogRes.isSuccess) {
         final items = katalogRes.dataList.map((m) {
-          final kategori =
-              (m['kategori']?.toString() ?? 'LAINNYA').toUpperCase();
+          final nama = m['nama_sampah']?.toString() ?? '-';
+          final kelompok =
+              (m['kelompok']?.toString() ?? _kelompokDariNama(nama))
+                  .toUpperCase();
           return SampahItem(
             id: (m['id'] as num?)?.toInt(),
             kode: 'S${m['id']}',
-            kategori: kategori,
-            nama: m['nama_sampah']?.toString() ?? '-',
+            kategori: kelompok,
+            nama: nama,
             harga: m['harga']?.toString() ?? '-',
-            badge: m['kategori']?.toString() ?? 'Sampah',
+            badge: m['kelompok_label']?.toString() ?? _labelKategori(kelompok),
             catatan: m['deskripsi']?.toString() ?? '',
-            berbahaya: kategori == 'LIMBAH',
+            berbahaya: kelompok == 'LIMBAH',
           );
         }).toList();
 
-        setState(() => _daftar = items);
-        if (_filter != 'Semua' && !_kategori.contains(_filter)) {
-          setState(() => _filter = 'Semua');
-        }
+        items.sort((a, b) {
+          final banding = _indeksKategori(a.kategori)
+              .compareTo(_indeksKategori(b.kategori));
+          if (banding != 0) return banding;
+          return a.nama.toLowerCase().compareTo(b.nama.toLowerCase());
+        });
+
+        setState(() {
+          _daftar = items;
+          if (_filter != 'Semua' && !_urutanKategori.contains(_filter)) {
+            _filter = 'Semua';
+          }
+        });
       } else {
         setState(() {});
       }
     } catch (_) {
-      // Data demo tetap tampil bila server belum menyala.
+      if (!mounted) return;
+      _pesan('Gagal memuat katalog. Periksa koneksi ke server.');
     }
   }
 
-  final List<String> _kategori = [];
-
-  List<String> get _semuaKategori => List<String>.from(_kategori)..sort();
-
-  String _labelKategori(String kategori) {
-    switch (kategori) {
-      case 'PLASTIK':
-        return 'Plastik';
-      case 'LIMBAH':
-        return 'Limbah';
-      case 'LOGAM':
-        return 'Logam';
-      case 'KERTAS/KARDUS':
-        return 'Kertas & Kardus';
-      case 'LAINNYA':
-        return 'Lainnya';
-      default:
-        return kategori;
-    }
-  }
+  /// Daftar nama item kategori yang tersimpan di server (untuk edit/hapus).
+  List<String> get _semuaKategori => _kategoriIds.keys.toList()..sort();
 
   bool _cocokKategori(SampahItem s, String f) =>
       f == 'Semua' || s.kategori == f;
@@ -231,15 +291,18 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
               ],
             ),
           )
+        else if (_filter == 'Semua')
+          ..._urutanKategori.expand<Widget>((kategori) {
+            final items = hasil.where((s) => s.kategori == kategori).toList();
+            if (items.isEmpty) return const <Widget>[];
+
+            return <Widget>[
+              _kategoriHeader(kategori, items.length),
+              ...items.map(_kartuSampah),
+            ];
+          })
         else
-          ...hasil.map(
-            (s) => SampahCard(
-              key: ValueKey(s.kode),
-              item: s,
-              onEdit: () => _dialogSampah(index: _daftar.indexOf(s)),
-              onDelete: () => _hapusSampah(_daftar.indexOf(s)),
-            ),
-          ),
+          ...hasil.map(_kartuSampah),
       ],
     );
 
@@ -430,22 +493,19 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
 
   // ====== FILTER KATEGORI ======
   Widget _filterChips() {
-    final filters = ['Semua', ..._semuaKategori];
+    const filters = ['Semua', ..._urutanKategori];
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: filters.map((f) {
           final aktif = _filter == f;
+          final label = f == 'Semua' ? 'Semua' : _labelKategori(f);
 
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
-              label: Text(
-                f == 'Semua'
-                    ? 'Semua (${_jumlah(f)})'
-                    : '${_labelKategori(f)} (${_jumlah(f)})',
-              ),
+              label: Text('$label (${_jumlah(f)})'),
               selected: aktif,
               selectedColor: _hijau,
               showCheckmark: false,
@@ -458,6 +518,43 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
             ),
           );
         }).toList(),
+      ),
+    );
+  }
+
+  Widget _kartuSampah(SampahItem s) => SampahCard(
+    key: ValueKey(s.kode),
+    item: s,
+    onEdit: () => _dialogSampah(index: _daftar.indexOf(s)),
+    onDelete: () => _hapusSampah(_daftar.indexOf(s)),
+  );
+
+  Widget _kategoriHeader(String kategori, int jumlah) {
+    final warna = _warnaKategori(kategori);
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: warna, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            _labelKategori(kategori),
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.bold,
+              color: warna,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '($jumlah)',
+            style: const TextStyle(fontSize: 12, color: Colors.black54),
+          ),
+        ],
       ),
     );
   }
@@ -491,9 +588,7 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
 
     final namaController = TextEditingController(text: item?.nama ?? '');
     final hargaController = TextEditingController(
-      text: item == null
-          ? ''
-          : item.harga.replaceAll(RegExp(r'[^0-9]'), ''),
+      text: item == null ? '' : item.harga.replaceAll(RegExp(r'[^0-9]'), ''),
     );
     final catatanController = TextEditingController(text: item?.catatan ?? '');
 
@@ -502,55 +597,53 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
     final simpan = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-          title: Text(
-            isEdit ? 'Edit Kategori Harga' : 'Tambah Kategori Harga',
-          ),
-          content: SizedBox(
-            width: 420,
-            child: SingleChildScrollView(
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _input(
-                      namaController,
-                      'Nama kategori sampah (contoh: Plastik)',
-                      validator: _wajib,
-                    ),
-                    const SizedBox(height: 10),
-                    _input(
-                      hargaController,
-                      'Harga per kg (contoh: 4.500)',
-                      validator: _wajib,
-                    ),
-                    const SizedBox(height: 10),
-                    _input(
-                      catatanController,
-                      'Catatan / deskripsi',
-                      validator: _wajib,
-                      maxLines: 2,
-                    ),
-                  ],
-                ),
+        title: Text(isEdit ? 'Edit Kategori Harga' : 'Tambah Kategori Harga'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _input(
+                    namaController,
+                    'Nama kategori sampah (contoh: Plastik)',
+                    validator: _wajib,
+                  ),
+                  const SizedBox(height: 10),
+                  _input(
+                    hargaController,
+                    'Harga per kg (contoh: 4.500)',
+                    validator: _wajib,
+                  ),
+                  const SizedBox(height: 10),
+                  _input(
+                    catatanController,
+                    'Catatan / deskripsi',
+                    validator: _wajib,
+                    maxLines: 2,
+                  ),
+                ],
               ),
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Batal'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  Navigator.pop(dialogContext, true);
-                }
-              },
-              child: const Text('Simpan'),
-            ),
-          ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(dialogContext, true);
+              }
+            },
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
     );
 
     if (simpan == true && mounted) {
@@ -631,7 +724,7 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
       await _muatKatalog();
       if (!mounted) return;
 
-      if (_filter != 'Semua' && !_semuaKategori.contains(_filter)) {
+      if (_filter != 'Semua' && !_urutanKategori.contains(_filter)) {
         setState(() => _filter = 'Semua');
       }
 
@@ -666,20 +759,31 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
-                    children: _semuaKategori
-                        .map(
-                          (kategori) => ListTile(
+                    children: _urutanKategori.expand<Widget>((kelompok) {
+                      final items =
+                          _daftar.where((s) => s.kategori == kelompok).toList()
+                            ..sort(
+                              (a, b) => a.nama.toLowerCase().compareTo(
+                                b.nama.toLowerCase(),
+                              ),
+                            );
+                      if (items.isEmpty) return const <Widget>[];
+
+                      return <Widget>[
+                        _kategoriHeader(kelompok, items.length),
+                        ...items.map(
+                          (item) => ListTile(
                             contentPadding: EdgeInsets.zero,
                             leading: CircleAvatar(
-                              backgroundColor: _warnaKategori(kategori)
+                              backgroundColor: _warnaKategori(kelompok)
                                   .withValues(alpha: .15),
                               child: Icon(
                                 Icons.category_outlined,
-                                color: _warnaKategori(kategori),
+                                color: _warnaKategori(kelompok),
                               ),
                             ),
-                            title: Text(_labelKategori(kategori)),
-                            subtitle: Text('${_jumlah(kategori)} katalog'),
+                            title: Text(item.nama),
+                            subtitle: Text(item.harga),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -691,7 +795,9 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
                                     color: _hijau,
                                   ),
                                   onPressed: () async {
-                                    await _formKategori(kategoriLama: kategori);
+                                    await _formKategori(
+                                      kategoriLama: item.nama,
+                                    );
                                     setDialogState(() {});
                                   },
                                 ),
@@ -703,15 +809,16 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
                                     color: _merah,
                                   ),
                                   onPressed: () async {
-                                    await _hapusKategori(kategori);
+                                    await _hapusKategori(item.nama);
                                     setDialogState(() {});
                                   },
                                 ),
                               ],
                             ),
                           ),
-                        )
-                        .toList(),
+                        ),
+                      ];
+                    }).toList(),
                   ),
                 ),
               ],
@@ -729,13 +836,11 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
   }
 
   Future<void> _formKategori({String? kategoriLama}) async {
-    final controller = TextEditingController(
-      text: kategoriLama == null ? '' : _labelKategori(kategoriLama),
-    );
+    final controller = TextEditingController(text: kategoriLama ?? '');
 
     var hargaAwal = '';
     for (final item in _daftar) {
-      if (item.kategori == kategoriLama) {
+      if (item.nama.toUpperCase() == kategoriLama?.toUpperCase()) {
         hargaAwal = item.harga.replaceAll(RegExp(r'[^0-9]'), '');
         break;
       }
@@ -810,7 +915,9 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
     final normalized = _normalisasiKategori(namaBaru);
 
     final bentrok = _semuaKategori.any(
-      (k) => k.toLowerCase() == normalized.toLowerCase() && k != kategoriLama,
+      (k) =>
+          k.toLowerCase() == normalized.toLowerCase() &&
+          k.toUpperCase() != kategoriLama?.toUpperCase(),
     );
 
     if (bentrok) {
@@ -818,16 +925,17 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
       return;
     }
 
-    final kategoriId = kategoriLama == null ? null : _kategoriIds[kategoriLama];
+    final kategoriId = kategoriLama == null
+        ? null
+        : (_kategoriIds[kategoriLama.toUpperCase()] ??
+              _kategoriIds[kategoriLama]);
 
     if (kategoriLama != null && kategoriId == null) {
       _pesan('Kategori tidak ditemukan di server.');
       return;
     }
 
-    final harga = int.tryParse(
-      hargaInput.replaceAll(RegExp(r'[^0-9]'), ''),
-    );
+    final harga = int.tryParse(hargaInput.replaceAll(RegExp(r'[^0-9]'), ''));
     if (harga == null || harga <= 0) {
       _pesan('Harga tidak valid.');
       return;
@@ -851,10 +959,6 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
 
     await _muatKatalog();
     if (!mounted) return;
-
-    if (_filter == kategoriLama) {
-      setState(() => _filter = normalized);
-    }
 
     _pesan(
       kategoriLama == null
@@ -888,7 +992,7 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Hapus Kategori'),
-        content: Text('Hapus kategori "${_labelKategori(kategori)}"?'),
+        content: Text('Hapus kategori "$kategori"?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -904,14 +1008,15 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
     );
 
     if (yakin == true && mounted) {
-      final kategoriId = _kategoriIds[kategori];
+      final kategoriId =
+          _kategoriIds[kategori.toUpperCase()] ?? _kategoriIds[kategori];
 
       if (kategoriId == null) {
         _pesan('Kategori tidak ditemukan di server.');
         return;
       }
 
-      final res = await ApiClient.delete('/kategori/$kategoriId');
+      final res = await ApiClient.delete('/katalog/$kategoriId');
       if (!mounted) return;
 
       if (!res.isSuccess) {
@@ -921,10 +1026,6 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
 
       await _muatKatalog();
       if (!mounted) return;
-
-      if (_filter == kategori) {
-        setState(() => _filter = 'Semua');
-      }
 
       _pesan('Kategori berhasil dihapus.');
     }
@@ -1024,168 +1125,6 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
           icon: Icon(Icons.person_outline),
           label: 'Pengurus',
         ),
-      ],
-    );
-  }
-}
-
-class _FormSampahDialog extends StatefulWidget {
-  final SampahItem? item;
-  final List<String> kategoriList;
-  final String Function(String) labelKategori;
-
-  const _FormSampahDialog({
-    required this.item,
-    required this.kategoriList,
-    required this.labelKategori,
-  });
-
-  @override
-  State<_FormSampahDialog> createState() => _FormSampahDialogState();
-}
-
-class _FormSampahDialogState extends State<_FormSampahDialog> {
-  final _formKey = GlobalKey<FormState>();
-
-  late final TextEditingController _kodeC;
-  late final TextEditingController _namaC;
-  late final TextEditingController _hargaC;
-  late final TextEditingController _badgeC;
-  late final TextEditingController _catatanC;
-
-  late String _kategori;
-  late bool _berbahaya;
-
-  bool get _isEdit => widget.item != null;
-
-  @override
-  void initState() {
-    super.initState();
-    final item = widget.item;
-
-    _kodeC = TextEditingController(text: item?.kode ?? '');
-    _namaC = TextEditingController(text: item?.nama ?? '');
-    _hargaC = TextEditingController(
-      text: item?.harga.replaceFirst('Rp ', '') ?? '',
-    );
-    _badgeC = TextEditingController(text: item?.badge ?? '');
-    _catatanC = TextEditingController(text: item?.catatan ?? '');
-
-    _berbahaya = item?.berbahaya ?? false;
-
-    final daftar = widget.kategoriList;
-    _kategori = (item != null && daftar.contains(item.kategori))
-        ? item.kategori
-        : (daftar.isNotEmpty ? daftar.first : 'PLASTIK');
-  }
-
-  @override
-  void dispose() {
-    _kodeC.dispose();
-    _namaC.dispose();
-    _hargaC.dispose();
-    _badgeC.dispose();
-    _catatanC.dispose();
-    super.dispose();
-  }
-
-  String? _wajib(String? v) =>
-      v == null || v.trim().isEmpty ? 'Bagian ini wajib diisi.' : null;
-
-  Widget _input(TextEditingController c, String label, {int maxLines = 1}) {
-    return TextFormField(
-      controller: c,
-      maxLines: maxLines,
-      validator: _wajib,
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
-        isDense: true,
-      ),
-    );
-  }
-
-  void _simpan() {
-    if (!_formKey.currentState!.validate()) return;
-
-    final harga = _hargaC.text.trim().replaceFirst(
-      RegExp(r'^Rp\s*', caseSensitive: false),
-      '',
-    );
-
-    final hasil = SampahItem(
-      kode: _kodeC.text.trim().toUpperCase(),
-      kategori: _kategori,
-      nama: _namaC.text.trim(),
-      harga: 'Rp $harga',
-      badge: _badgeC.text.trim(),
-      catatan: _catatanC.text.trim(),
-      berbahaya: _berbahaya,
-    );
-
-    Navigator.pop(context, hasil);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(_isEdit ? 'Edit Katalog Sampah' : 'Tambah Katalog Sampah'),
-      content: SizedBox(
-        width: 420,
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _input(_kodeC, 'Kode sampah'),
-                const SizedBox(height: 10),
-                _input(_namaC, 'Nama sampah'),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: _kategori,
-                  decoration: const InputDecoration(
-                    labelText: 'Kategori',
-                    border: OutlineInputBorder(),
-                  ),
-                  items: widget.kategoriList
-                      .map(
-                        (k) => DropdownMenuItem<String>(
-                          value: k,
-                          child: Text(widget.labelKategori(k)),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setState(() => _kategori = v);
-                  },
-                ),
-                const SizedBox(height: 10),
-                _input(_hargaC, 'Harga (contoh: 4.500/kg)'),
-                const SizedBox(height: 10),
-                _input(_badgeC, 'Label / badge'),
-                const SizedBox(height: 10),
-                _input(_catatanC, 'Catatan pemilahan', maxLines: 2),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: _berbahaya,
-                  title: const Text(
-                    'Termasuk limbah B3 / berbahaya',
-                    style: TextStyle(fontSize: 13),
-                  ),
-                  onChanged: (v) => setState(() => _berbahaya = v ?? false),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Batal'),
-        ),
-        FilledButton(onPressed: _simpan, child: const Text('Simpan')),
       ],
     );
   }

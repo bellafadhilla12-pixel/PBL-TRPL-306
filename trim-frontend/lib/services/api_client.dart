@@ -135,6 +135,11 @@ class ApiClient {
   static Future<ApiResponse> profile() => get('/profile');
   static Future<ApiResponse> logout() => post('/logout');
 
+  /// Konfirmasi warga sudah bergabung ke grup WhatsApp resmi.
+  static Future<ApiResponse> joinWhatsappGroup() {
+    return post('/warga/whatsapp-group/join');
+  }
+
   static Future<ApiResponse> requestPhoneChange(String noHp) {
     return post('/profile/whatsapp/request', {'no_hp': noHp});
   }
@@ -148,6 +153,11 @@ class ApiClient {
     required String code,
   }) {
     return patch('/profile/whatsapp', {'no_hp': noHp, 'code': code});
+  }
+
+  /// Minta tautan reset sandi sekali pakai untuk pengurus/UBS.
+  static Future<ApiResponse> requestPasswordResetLink() {
+    return post('/profile/password-reset-link');
   }
 
   static Future<ApiResponse> lupaSandi(String username) {
