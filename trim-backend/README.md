@@ -339,13 +339,14 @@ pengurus 1─N pengumuman
 
 ## 9. Menghubungkan Flutter
 
-Konfigurasi ada di `lib/services/api_client.dart`:
+Konfigurasi ada di `trim-frontend/lib/services/api_client.dart`:
 
 | Target | Base URL |
 |---|---|
 | Emulator Android | `http://10.0.2.2:3000/api` (otomatis) |
 | Windows / Web / iOS | `http://127.0.0.1:3000/api` (otomatis) |
-| HP fisik (satu WiFi) | `ApiClient.overrideBaseUrl = 'http://IP-LAN:3000/api'` |
+| HP fisik (satu WiFi) | `--dart-define=API_BASE_URL=http://IP-LAN:3000/api` |
+| HP fisik (beda jaringan) | `--dart-define=API_BASE_URL=https://xxx.ngrok-free.dev/api` |
 
 Jalankan server dengan host `0.0.0.0` agar bisa diakses HP fisik:
 
@@ -353,11 +354,36 @@ Jalankan server dengan host `0.0.0.0` agar bisa diakses HP fisik:
 php artisan serve --host=0.0.0.0 --port=3000
 ```
 
+Contoh build dengan IP LAN:
+
+```bash
+cd trim-frontend
+flutter build apk --release --dart-define=API_BASE_URL=http://192.168.1.10:3000/api
+```
+
+Jika memakai ngrok:
+
+```bash
+ngrok http 3000
+```
+
+Lalu isi `.env` dan build Flutter dengan URL tunnel:
+
+```env
+APP_URL=https://nama-kamu.ngrok-free.dev
+WA_RESET_LINK_BASE_URL=https://nama-kamu.ngrok-free.dev
+```
+
+```bash
+flutter build apk --release --dart-define=API_BASE_URL=https://nama-kamu.ngrok-free.dev/api
+```
+
 Catatan:
 
 - `php artisan serve` bersifat single-thread; untuk demo ramai gunakan Apache/Nginx Laragon.
 - Android sudah diberi izin `INTERNET` dan `usesCleartextTraffic` (debug) untuk HTTP lokal.
 - Token Flutter disimpan di memori; restart aplikasi berarti login ulang.
+- Ngrok free memberi satu domain tetap per akun; tunnel dan backend harus tetap hidup selama aplikasi dipakai.
 
 ---
 
