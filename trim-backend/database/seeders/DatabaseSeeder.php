@@ -315,8 +315,8 @@ class DatabaseSeeder extends Seeder
         $this->command?->info('Seeder trimset selesai.');
         $this->command?->info('Warga    : 081234567890 / rahasia123 (terverifikasi)');
         $this->command?->info('Warga 2  : 081234567891 / rahasia123 (menunggu verifikasi)');
-        $this->command?->info('Pengurus : 081111111111 / 123456');
-        $this->command?->info('UBS      : 082222222222 / 123456');
+        $this->command?->info('Pengurus : pengurus / 123456');
+        $this->command?->info('UBS      : ubs / 123456');
     }
 
     private function buatTransaksi(
