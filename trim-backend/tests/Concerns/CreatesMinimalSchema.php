@@ -26,7 +26,8 @@ trait CreatesMinimalSchema
             $table->increments('id_warga');
             $table->unsignedInteger('id_user')->unique();
             $table->string('nama', 150);
-            $table->string('no_hp', 20)->nullable()->unique();
+            $table->text('no_hp')->nullable();
+            $table->char('no_hp_hash', 64)->nullable()->unique();
             $table->text('alamat')->nullable();
             $table->string('status_verifikasi', 20)->nullable()->default('menunggu');
             $table->date('tanggal_gabung')->nullable();

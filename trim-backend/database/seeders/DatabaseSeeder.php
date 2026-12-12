@@ -18,6 +18,7 @@ use App\Models\Warga;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
@@ -27,31 +28,40 @@ class DatabaseSeeder extends Seeder
 
         // -----------------------------------------------------------------
         // Akun demo: 1 warga terverifikasi, 1 warga menunggu, 1 pengurus, 1 UBS
+        // Password dibuat acak (bukan kredensial default) lalu ditulis ke
+        // storage/security/demo-users.local.json yang tidak di-commit.
         // -----------------------------------------------------------------
+        $demoPasswords = [
+            'pengurus' => Str::password(20),
+            'ubs' => Str::password(20),
+            '081234567890' => Str::password(20),
+            '081234567891' => Str::password(20),
+        ];
+
         $pengurusUser = User::create([
             'username' => 'pengurus',
-            'password' => '123456',
+            'password' => $demoPasswords['pengurus'],
             'role' => 'pengurus',
             'status' => 'aktif',
         ]);
 
         $ubsUser = User::create([
             'username' => 'ubs',
-            'password' => '123456',
+            'password' => $demoPasswords['ubs'],
             'role' => 'ubs',
             'status' => 'aktif',
         ]);
 
         $wargaUser = User::create([
             'username' => '081234567890',
-            'password' => 'rahasia123',
+            'password' => $demoPasswords['081234567890'],
             'role' => 'warga',
             'status' => 'aktif',
         ]);
 
         $pendingUser = User::create([
             'username' => '081234567891',
-            'password' => 'rahasia123',
+            'password' => $demoPasswords['081234567891'],
             'role' => 'warga',
             'status' => 'aktif',
         ]);
@@ -312,11 +322,21 @@ class DatabaseSeeder extends Seeder
             'id_pengurus' => $pengurus->id_pengurus,
         ]);
 
+        $demoFile = storage_path('security/demo-users.local.json');
+        if (! is_dir(dirname($demoFile))) {
+            @mkdir(dirname($demoFile), 0755, true);
+        }
+        file_put_contents(
+            $demoFile,
+            json_encode(
+                $demoPasswords + ['generated_at' => now()->toIso8601String()],
+                JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES,
+            ),
+        );
+
         $this->command?->info('Seeder trimset selesai.');
-        $this->command?->info('Warga    : 081234567890 / rahasia123 (terverifikasi)');
-        $this->command?->info('Warga 2  : 081234567891 / rahasia123 (menunggu verifikasi)');
-        $this->command?->info('Pengurus : pengurus / 123456');
-        $this->command?->info('UBS      : ubs / 123456');
+        $this->command?->info('Password akun demo (acak) ditulis ke: '.$demoFile);
+        $this->command?->info('File tersebut sudah di-gitignore; jangan di-commit.');
     }
 
     private function buatTransaksi(

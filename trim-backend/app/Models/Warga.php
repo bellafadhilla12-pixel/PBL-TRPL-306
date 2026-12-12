@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\PhoneNumber;
+use App\Support\PiiHasher;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -41,10 +43,37 @@ class Warga extends Model
         'whatsapp_group_joined_at',
     ];
 
+    /**
+     * Sinkronkan blind index setiap kali nomor ditulis lewat model.
+     * Query builder mass-update MELEWATI hook ini, jadi nomor warga
+     * wajib diubah lewat model/eloquent.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Warga $warga): void {
+            $phone = $warga->no_hp;
+
+            if ($phone === null) {
+                $warga->no_hp_hash = null;
+
+                return;
+            }
+
+            $normalized = PhoneNumber::normalize((string) $phone);
+
+            if ($normalized !== $phone) {
+                $warga->no_hp = $normalized;
+            }
+
+            $warga->no_hp_hash = PiiHasher::phone($normalized);
+        });
+    }
+
     protected function casts(): array
     {
         return [
             // PII at-rest; ciphertext disimpan di kolom TEXT.
+            'no_hp' => 'encrypted',
             'alamat' => 'encrypted',
             'keterangan_tempat_tinggal' => 'encrypted',
             'detail_tempat_tinggal' => 'encrypted',

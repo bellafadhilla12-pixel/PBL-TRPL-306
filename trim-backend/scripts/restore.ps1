@@ -19,6 +19,15 @@ if (-not (Test-Path $BackupFile)) {
     throw "File backup tidak ditemukan: $BackupFile"
 }
 
+if (-not $Password) {
+    $credFile = Join-Path $PSScriptRoot '..\storage\security\credentials.local.json'
+    if (Test-Path $credFile) {
+        $creds = Get-Content $credFile -Raw | ConvertFrom-Json
+        if ($User -eq 'root') { $Password = $creds.root }
+        elseif ($User -eq 'trim_admin') { $Password = $creds.admin }
+    }
+}
+
 $mysql = 'C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin\mysql.exe'
 if (-not (Test-Path $mysql)) {
     $cmd = Get-Command mysql -ErrorAction SilentlyContinue

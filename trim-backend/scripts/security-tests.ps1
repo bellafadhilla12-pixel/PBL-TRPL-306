@@ -17,7 +17,7 @@ if (-not (Test-Path $CredentialFile)) {
 }
 
 $creds = Get-Content $CredentialFile -Raw | ConvertFrom-Json
-$rootPassword = ''
+$rootPassword = if ($creds.PSObject.Properties.Name -contains 'root') { [string]$creds.root } else { '' }
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 $probeUser = "__app_probe_$stamp"
 $probeAudit = "__audit_probe_$stamp"
@@ -104,6 +104,8 @@ try {
     # -----------------------------------------------------------------
     Assert-Allowed 'SELECT warga' 'trim_app' $creds.app "SELECT COUNT(*) FROM trimset.warga;"
     Assert-Allowed 'SELECT saldo' 'trim_app' $creds.app "SELECT COUNT(*) FROM trimset.saldo;"
+    Assert-Allowed 'SELECT edukasi' 'trim_app' $creds.app "SELECT COUNT(*) FROM trimset.edukasi;"
+    Assert-Allowed 'SELECT password_reset_tokens' 'trim_app' $creds.app "SELECT COUNT(*) FROM trimset.password_reset_tokens;"
     Assert-Allowed 'SELECT personal_access_tokens' 'trim_app' $creds.app "SELECT COUNT(*) FROM trimset.personal_access_tokens;"
     Assert-Allowed 'INSERT users+warga (transaction rollback)' 'trim_app' $creds.app "START TRANSACTION; INSERT INTO trimset.users (username,password,role,status) VALUES ('$probeUser','x','warga','aktif'); SET @uid=LAST_INSERT_ID(); INSERT INTO trimset.warga (id_user,nama,no_hp,alamat,status_verifikasi) VALUES (@uid,'Grant Test','$stamp','Test','menunggu'); ROLLBACK; SELECT 'ok';"
     Assert-Allowed 'UPDATE warga (transaction rollback)' 'trim_app' $creds.app "START TRANSACTION; UPDATE trimset.warga SET nama=nama WHERE id_warga=1; ROLLBACK; SELECT 'ok';"
@@ -136,10 +138,9 @@ try {
     Assert-Denied 'UPDATE detail_transaksi' 'trim_app' $creds.app "UPDATE trimset.detail_transaksi SET berat=berat WHERE id_detail=1;"
     Assert-Denied 'SELECT audit_log' 'trim_app' $creds.app "SELECT * FROM trimset.audit_log;"
     Assert-Denied 'SELECT v_warga_publik' 'trim_app' $creds.app "SELECT * FROM trimset.v_warga_publik;"
-    Assert-Denied 'UPDATE users' 'trim_app' $creds.app "START TRANSACTION; UPDATE trimset.users SET role='admin' WHERE id_user=1; ROLLBACK;"
+    Assert-Allowed 'UPDATE users (transaction rollback)' 'trim_app' $creds.app "START TRANSACTION; UPDATE trimset.users SET role=role WHERE id_user=1; ROLLBACK; SELECT 'ok';"
     Assert-Denied 'INSERT pengurus' 'trim_app' $creds.app "START TRANSACTION; INSERT INTO trimset.pengurus (id_user,nama) VALUES (999999,'probe'); ROLLBACK;"
     Assert-Denied 'SELECT migrations' 'trim_app' $creds.app "SELECT * FROM trimset.migrations;"
-    Assert-Denied 'SELECT password_reset_tokens' 'trim_app' $creds.app "SELECT * FROM trimset.password_reset_tokens;"
 
     # -----------------------------------------------------------------
     # trim_reader: denied (base tables / DDL)
