@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/core/utils/formatters.dart';
 
 import '../../services/api_client.dart';
 
@@ -557,23 +558,8 @@ class _KelolaPengumumanScreenState extends State<KelolaPengumumanScreen> {
     return _formatTanggalIso(tanggal);
   }
 
-  String _formatTanggalIso(DateTime tanggal) {
-    const bulan = [
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
-    ];
-    return '${tanggal.day} ${bulan[tanggal.month - 1]} ${tanggal.year}';
-  }
+  String _formatTanggalIso(DateTime tanggal) =>
+      Formatters.tanggalPanjang(tanggal);
 
   void _pesan(String text) {
     if (!mounted) return;

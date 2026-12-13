@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/core/utils/formatters.dart';
+
 import 'package:flutter/services.dart';
 
 import 'profil_warga.dart';
@@ -370,29 +372,7 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
         .showSnackBar(const SnackBar(content: Text('Antrean dibatalkan.')));
   }
 
-  String _formatTanggalAntrean(String? iso) {
-    if (iso == null || iso.isEmpty) return '-';
-
-    final tanggal = DateTime.tryParse(iso);
-    if (tanggal == null) return iso;
-
-    const bulan = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'Mei',
-      'Jun',
-      'Jul',
-      'Agu',
-      'Sep',
-      'Okt',
-      'Nov',
-      'Des',
-    ];
-
-    return '${tanggal.day} ${bulan[tanggal.month - 1]} ${tanggal.year}';
-  }
+  String _formatTanggalAntrean(String? iso) => Formatters.isoSingkat(iso);
 
   // =====================================================
 
@@ -600,33 +580,8 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
     );
   }
 
-  String _formatTanggalPengumuman(DateTime date) {
-    const hari = [
-      'Senin',
-      'Selasa',
-      'Rabu',
-      'Kamis',
-      'Jumat',
-      'Sabtu',
-      'Minggu',
-    ];
-    const bulan = [
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
-    ];
-    return '${hari[date.weekday - 1]}, ${date.day} '
-        '${bulan[date.month - 1]} ${date.year}';
-  }
+  String _formatTanggalPengumuman(DateTime date) =>
+      Formatters.tanggalLengkap(date);
 
   Widget _iconTextRow(IconData icon, String text) {
     return Row(
@@ -1336,17 +1291,7 @@ class _PencairanDialogState extends State<_PencairanDialog> {
     super.dispose();
   }
 
-  String _rupiah(num value) {
-    final bulat = value.round().toString();
-    final buffer = StringBuffer();
-    for (var i = 0; i < bulat.length; i++) {
-      if (i > 0 && (bulat.length - i) % 3 == 0) {
-        buffer.write('.');
-      }
-      buffer.write(bulat[i]);
-    }
-    return 'Rp $buffer';
-  }
+  String _rupiah(num value) => Formatters.rupiah(value);
 
   void _isiNominal(int value) {
     setState(() => _nominalController.text = value.toString());

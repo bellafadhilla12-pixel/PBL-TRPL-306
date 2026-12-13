@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/core/utils/formatters.dart';
+
 
 import '../../services/announcement_store.dart';
 import '../../services/api_client.dart';
@@ -133,36 +135,9 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
     ];
   }
 
-  String _formatDate(DateTime date) {
-    const months = [
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
-    ];
-    return '${date.day} ${months[date.month - 1]} ${date.year}';
-  }
+  String _formatDate(DateTime date) => Formatters.tanggalPanjang(date);
 
-  String _formatWeekdayDate(DateTime date) {
-    const weekdays = [
-      'Senin',
-      'Selasa',
-      'Rabu',
-      'Kamis',
-      'Jumat',
-      'Sabtu',
-      'Minggu',
-    ];
-    return '${weekdays[date.weekday - 1]}, ${_formatDate(date)}';
-  }
+  String _formatWeekdayDate(DateTime date) => Formatters.tanggalLengkap(date);
 
   @override
   Widget build(BuildContext context) {

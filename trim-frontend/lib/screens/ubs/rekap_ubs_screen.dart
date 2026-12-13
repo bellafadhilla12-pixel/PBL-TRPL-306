@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/core/utils/formatters.dart';
 
 import '../../services/api_client.dart';
 import '../../services/laporan_export_service.dart';
@@ -9,19 +10,7 @@ const ubsGreen = Color(0xFF0D735B);
 const ubsMint = Color(0xFF59CBA9);
 const ubsCream = Color(0xFFF0F0E8);
 
-String formatUbsRupiah(int value) {
-  final text = value.toString();
-  final result = StringBuffer();
-
-  for (int i = 0; i < text.length; i++) {
-    result.write(text[i]);
-    final remaining = text.length - i - 1;
-    if (remaining > 0 && remaining % 3 == 0) {
-      result.write('.');
-    }
-  }
-  return 'Rp $result';
-}
+String formatUbsRupiah(int value) => Formatters.rupiah(value);
 
 class KategoriSampah {
   final String nama;

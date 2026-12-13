@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/core/utils/formatters.dart';
+
 
 import '../../services/api_client.dart';
 import '../../services/laporan_export_service.dart';
@@ -1098,20 +1100,10 @@ const List<String> _namaBulanPanjang = [
   'Desember',
 ];
 
-String _formatNominal(int nilai) {
-  final s = nilai.toString();
-  final buf = StringBuffer();
-  for (int i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) buf.write('.');
-    buf.write(s[i]);
-  }
-  return buf.toString();
-}
+String _formatNominal(int nilai) => Formatters.angka(nilai);
 
-String _formatTanggal(DateTime? tanggal) {
-  if (tanggal == null) return '-';
-  return '${tanggal.day} ${_namaBulanPanjang[tanggal.month - 1]} ${tanggal.year}';
-}
+String _formatTanggal(DateTime? tanggal) =>
+    Formatters.tanggalPanjang(tanggal);
 
 String _bulanLabel(DateTime? tanggal) {
   if (tanggal == null) return '';

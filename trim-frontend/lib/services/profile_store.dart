@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../core/network/api_client.dart';
+import '../core/utils/validators.dart';
 
 /// Model profil warga yang dipakai bersama oleh layar profil, beranda,
 /// dompet, dan antrean. Semua nilai berasal dari respons backend.
@@ -214,16 +215,9 @@ class ProfileStore {
   }
 
   /// Normalisasi nomor ke format 08xxxxxxxxxx.
-  static String normalisasiNomor(String value) {
-    final digits = value.replaceAll(RegExp(r'\D'), '');
-    if (digits.length < 9) return value.trim();
-    if (digits.startsWith('62')) return '0${digits.substring(2)}';
-    if (digits.startsWith('8')) return '0$digits';
-    return digits;
-  }
+  static String normalisasiNomor(String value) =>
+      Validators.normalisasiNomor(value);
 
-  static bool nomorValid(String value) {
-    return RegExp(r'^08\d{8,11}$').hasMatch(normalisasiNomor(value));
-  }
+  static bool nomorValid(String value) => Validators.nomorHpValid(value);
 }
 

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/core/utils/formatters.dart';
+
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -150,51 +152,16 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
     return teks.length >= 5 ? teks.substring(0, 5) : teks;
   }
 
-  String _angka(num value, {int desimal = 0}) {
-    final teks = value.toStringAsFixed(desimal);
-    final bagian = teks.split('.');
-    final bulat = bagian[0];
-    final hasil = StringBuffer();
+  String _angka(num value, {int desimal = 0}) =>
+      Formatters.angka(value, desimal: desimal);
 
-    for (var i = 0; i < bulat.length; i++) {
-      if (i > 0 && (bulat.length - i) % 3 == 0) hasil.write('.');
-      hasil.write(bulat[i]);
-    }
-
-    return bagian.length > 1 ? '$hasil,${bagian[1]}' : hasil.toString();
-  }
-
-  String _formatRupiah(num value) => 'Rp ${_angka(value)}';
+  String _formatRupiah(num value) => Formatters.rupiah(value);
 
   String _formatTanggal(DateTime? tanggal) {
     if (tanggal == null) return '-';
-
-    const namaHari = [
-      'Senin',
-      'Selasa',
-      'Rabu',
-      'Kamis',
-      'Jumat',
-      'Sabtu',
-      'Minggu',
-    ];
-    const namaBulan = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'Mei',
-      'Jun',
-      'Jul',
-      'Agu',
-      'Sep',
-      'Okt',
-      'Nov',
-      'Des',
-    ];
-
-    return '${namaHari[tanggal.weekday - 1]}, ${tanggal.day} '
-        '${namaBulan[tanggal.month - 1]} ${tanggal.year}';
+    final hari = Formatters.hariPanjang[tanggal.weekday - 1];
+    final bulan = Formatters.bulanSingkat[tanggal.month - 1];
+    return '$hari, ${tanggal.day} $bulan ${tanggal.year}';
   }
 
   String get _inisial {

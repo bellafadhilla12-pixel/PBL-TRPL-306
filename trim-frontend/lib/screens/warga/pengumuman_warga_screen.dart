@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/core/utils/formatters.dart';
 
 import '../../services/api_client.dart';
 
@@ -275,26 +276,5 @@ class _PengumumanWargaScreenState extends State<PengumumanWargaScreen> {
     );
   }
 
-  String _formatTanggal(String? iso) {
-    if (iso == null || iso.isEmpty) return '-';
-    final tanggal = DateTime.tryParse(iso);
-    if (tanggal == null) return iso;
-
-    const bulan = [
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
-    ];
-
-    return '${tanggal.day} ${bulan[tanggal.month - 1]} ${tanggal.year}';
-  }
+  String _formatTanggal(String? iso) => Formatters.isoPanjang(iso);
 }

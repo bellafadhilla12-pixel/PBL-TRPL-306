@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:trim_pbl306/core/utils/formatters.dart';
+
 
 import 'package:flutter/material.dart';
 
@@ -140,23 +142,7 @@ class _KelolaAntrianPengumumanScreenState
   static String _formatTime(int totalMinutes) =>
       '${_formatClock(totalMinutes)} WIB';
 
-  String _formatTanggal(DateTime date) {
-    const months = [
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
-    ];
-    return '${date.day} ${months[date.month - 1]} ${date.year}';
-  }
+  String _formatTanggal(DateTime date) => Formatters.tanggalPanjang(date);
 
   Future<void> _pilihTanggal() async {
     final picked = await showDatePicker(

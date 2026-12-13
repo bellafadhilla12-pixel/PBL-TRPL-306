@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/core/utils/formatters.dart';
 
 import '../../services/api_client.dart';
 import '../../services/laporan_export_service.dart';
@@ -9,20 +10,7 @@ const kasMint = Color(0xFF59CBA9);
 const kasLime = Color(0xFFBAF451);
 const kasCream = Color(0xFFF0F0E8);
 
-String formatRupiah(int value) {
-  final text = value.toString();
-  final result = StringBuffer();
-
-  for (int i = 0; i < text.length; i++) {
-    result.write(text[i]);
-    final remaining = text.length - i - 1;
-    if (remaining > 0 && remaining % 3 == 0) {
-      result.write('.');
-    }
-  }
-
-  return 'Rp $result';
-}
+String formatRupiah(int value) => Formatters.rupiah(value);
 
 class TransaksiKas {
   final String nama;
