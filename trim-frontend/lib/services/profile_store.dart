@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import 'api_client.dart';
+import '../core/network/api_client.dart';
 
 /// Model profil warga yang dipakai bersama oleh layar profil, beranda,
 /// dompet, dan antrean. Semua nilai berasal dari respons backend.
@@ -226,3 +226,4 @@ class ProfileStore {
     return RegExp(r'^08\d{8,11}$').hasMatch(normalisasiNomor(value));
   }
 }
+

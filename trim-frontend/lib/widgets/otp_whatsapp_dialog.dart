@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../services/api_client.dart';
+import '../core/network/api_client.dart';
 
 /// Dialog verifikasi kode OTP 6 digit yang dipakai bersama oleh layar
 /// warga, pengurus, dan UBS. Pemanggil menyediakan [kirimUlang] agar
@@ -256,3 +256,4 @@ class _OtpWhatsappDialogState extends State<OtpWhatsappDialog> {
     );
   }
 }
+

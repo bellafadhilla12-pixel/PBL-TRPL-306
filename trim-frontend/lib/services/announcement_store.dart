@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import 'api_client.dart';
+import '../core/network/api_client.dart';
 
 /// Data jadwal yang dibagikan antara halaman pengurus dan warga.
 /// Satu jadwal = satu sesi (bukan lagi slot 30 menit).
@@ -172,3 +172,4 @@ class AnnouncementStore {
     return null;
   }
 }
+
