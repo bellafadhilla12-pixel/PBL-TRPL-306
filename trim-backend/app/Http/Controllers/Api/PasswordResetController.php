@@ -9,6 +9,7 @@ use App\Models\Warga;
 use App\Services\OtpService;
 use App\Services\WhatsApp\WhatsAppGateway;
 use App\Support\PhoneNumber;
+use App\Support\PiiHasher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -118,15 +119,16 @@ class PasswordResetController extends Controller
             'password' => [
                 'required',
                 'string',
-                'min:8',
+                'min:10',
                 'confirmed',
-                'regex:/[A-Za-z]/',
+                'regex:/[a-z]/',
+                'regex:/[A-Z]/',
                 'regex:/[0-9]/',
             ],
         ], [
-            'password.min' => 'Kata sandi minimal 8 karakter.',
+            'password.min' => 'Kata sandi minimal 10 karakter.',
             'password.confirmed' => 'Konfirmasi kata sandi tidak sama.',
-            'password.regex' => 'Kata sandi harus mengandung huruf dan angka.',
+            'password.regex' => 'Kata sandi harus mengandung huruf kecil, huruf besar, dan angka.',
             'code.size' => 'Kode reset harus 6 digit.',
         ]);
 
@@ -192,7 +194,9 @@ class PasswordResetController extends Controller
         $user = User::whereIn('username', $kandidat)->first();
 
         if (! $user) {
-            $warga = Warga::with('user')->whereIn('no_hp', $kandidat)->first();
+            $warga = Warga::with('user')
+                ->whereIn('no_hp_hash', PiiHasher::phoneCandidates($kandidat))
+                ->first();
             $user = $warga?->user;
         }
 

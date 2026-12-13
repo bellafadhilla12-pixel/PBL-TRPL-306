@@ -99,6 +99,19 @@ return [
 
     'key' => env('APP_KEY'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Blind Index Key (PII)
+    |--------------------------------------------------------------------------
+    |
+    | Kunci HMAC untuk kolom hash deterministik (mis. warga.no_hp_hash).
+    | Jika kosong, memakai APP_KEY. JANGAN diubah setelah data hash terisi:
+    | seluruh hash lama menjadi tidak cocok dan lookup nomor akan gagal.
+    |
+    */
+
+    'pii_hash_key' => env('PII_HASH_KEY') ?: env('APP_KEY'),
+
     'previous_keys' => [
         ...array_filter(
             explode(',', (string) env('APP_PREVIOUS_KEYS', ''))

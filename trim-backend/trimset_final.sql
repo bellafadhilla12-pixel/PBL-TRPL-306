@@ -37,22 +37,14 @@
 -- 03_accounts.local.sql  (JANGAN COMMIT)
 -- Password lokal dibuat acak dan disimpan di
 -- storage/security/credentials.local.json.
+--
+-- Password plaintext sengaja TIDAK ditulis di file ini (temuan F-02).
+-- Buat/rotasi akun dengan template:
+--   database/security/03_accounts.example.sql
+-- lalu salin placeholder ke 03_accounts.local.sql (gitignored).
 -- =====================================================================
 
-CREATE USER IF NOT EXISTS 'trim_admin'@'localhost'
-  IDENTIFIED BY 'mL9hUCbENE5gD59LiIPz5H3UjUeFAaV0UeB2DOFMNcw';
-ALTER USER 'trim_admin'@'localhost'
-  IDENTIFIED BY 'mL9hUCbENE5gD59LiIPz5H3UjUeFAaV0UeB2DOFMNcw';
-
-CREATE USER IF NOT EXISTS 'trim_app'@'localhost'
-  IDENTIFIED BY 'EHTKUpupD6OFSvC9VFnYa07ggCgDhWheAmToATiY9pA';
-ALTER USER 'trim_app'@'localhost'
-  IDENTIFIED BY 'EHTKUpupD6OFSvC9VFnYa07ggCgDhWheAmToATiY9pA';
-
-CREATE USER IF NOT EXISTS 'trim_reader'@'localhost'
-  IDENTIFIED BY 'CvCLTuYEX40B7xBS43B1ycfUbacvav8ry35hGcJElPw';
-ALTER USER 'trim_reader'@'localhost'
-  IDENTIFIED BY 'CvCLTuYEX40B7xBS43B1ycfUbacvav8ry35hGcJElPw';
+-- (blok CREATE USER/ALTER USER dipindah ke 03_accounts.local.sql)
 
 
 -- =====================================================================
@@ -1137,7 +1129,8 @@ CREATE TABLE `warga` (
   `id_warga` int NOT NULL AUTO_INCREMENT,
   `id_user` int NOT NULL,
   `nama` varchar(150) NOT NULL,
-  `no_hp` varchar(20) NOT NULL,
+  `no_hp` text NOT NULL,
+  `no_hp_hash` char(64) DEFAULT NULL,
   `alamat` text NOT NULL,
   `blok` varchar(10) DEFAULT NULL,
   `nomor_rumah` varchar(10) DEFAULT NULL,
@@ -1153,7 +1146,7 @@ CREATE TABLE `warga` (
   `status_verifikasi` enum('menunggu','terverifikasi','ditolak') DEFAULT 'menunggu',
   PRIMARY KEY (`id_warga`),
   UNIQUE KEY `id_user` (`id_user`),
-  UNIQUE KEY `no_hp` (`no_hp`),
+  UNIQUE KEY `no_hp_hash` (`no_hp_hash`),
   CONSTRAINT `warga_ibfk_1` FOREIGN KEY (`id_user`) REFERENCES `users` (`id_user`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -1164,7 +1157,7 @@ CREATE TABLE `warga` (
 
 LOCK TABLES `warga` WRITE;
 /*!40000 ALTER TABLE `warga` DISABLE KEYS */;
-INSERT INTO `warga` VALUES (1,3,'Warga Uji','081234567890','eyJpdiI6IlYwYnhzbnZtMlAxTjVZbGpxb05lamc9PSIsInZhbHVlIjoiZkw1ajhDWDJkcjZzNi9ZWTlSMzBUS2FmNE5VdHdqZjRFem5ibDhrS3hyVT0iLCJtYWMiOiI3YjE2Yjk5ODM3MmNjNGUwNDdkNWNjYjU4OWZmYTFiNTdmZTg1NTdmYWYxNTEzMGQwYzI2M2UzNjUxMGJjMmYwIiwidGFnIjoiIn0=','A','12','001','002','Baloi Permai','Batam Kota','Batam','Rumah Pribadi',NULL,NULL,'2026-11-26','terverifikasi'),(2,4,'Siti Rahma','081234567891','eyJpdiI6IjBDcXRNb1VVOERCRVlnVGVEeE53NXc9PSIsInZhbHVlIjoic2pxSEtFYWpodDRvZElQLzE3alZSTHR4OUxzaUgzR1greFgydVJKd1JhZz0iLCJtYWMiOiI0NjYyYWQyM2FhYjk5NTBlZTlhMTBkYjgzOTYwNzZlMzRlNTg4ZDk4YmRjMGQwYjA2MDhkMzY4M2JlOTQ5MmRhIiwidGFnIjoiIn0=','B','7','001','002','Baloi Permai','Batam Kota','Batam','Rumah Kontrakan',NULL,NULL,'2026-12-03','menunggu');
+INSERT INTO `warga` VALUES (1,3,'Warga Uji','eyJpdiI6ImxrT3RaRkRvSTcvbHNSWHljNHZjMEE9PSIsInZhbHVlIjoiV2xMUWlycDhOWFBabWV5cGdOOGdVdz09IiwibWFjIjoiOTZkMmNjODYyOWI1YjUxZDlmM2U1ZjI3ZTZiYTE3NjkwYjk3YjJkNDYxZGJlNGRlYmIzNzM3Y2Y4ZWZhMDRiYyIsInRhZyI6IiJ9','f5a7d9404785807c25e63bea1de930f0e955bd4743ab546e62f7aebc0c4a036d','eyJpdiI6IlYwYnhzbnZtMlAxTjVZbGpxb05lamc9PSIsInZhbHVlIjoiZkw1ajhDWDJkcjZzNi9ZWTlSMzBUS2FmNE5VdHdqZjRFem5ibDhrS3hyVT0iLCJtYWMiOiI3YjE2Yjk5ODM3MmNjNGUwNDdkNWNjYjU4OWZmYTFiNTdmZTg1NTdmYWYxNTEzMGQwYzI2M2UzNjUxMGJjMmYwIiwidGFnIjoiIn0=','A','12','001','002','Baloi Permai','Batam Kota','Batam','Rumah Pribadi',NULL,NULL,'2026-11-26','terverifikasi'),(2,4,'Siti Rahma','eyJpdiI6ImpHY1lEY0Y4ZW9Zalh3SW5VdS8vemc9PSIsInZhbHVlIjoiOERiYUYydDBWTmxWZDlYOEhuRlJ2dz09IiwibWFjIjoiMTU1YTVhNTAxZDE2YTRhNGQ0OGRkNWI3YTkzYzllNDBlYzRkMmFiYmRiZjNkODc2MjMyMjQ1NzVlNWEyNmU3ZSIsInRhZyI6IiJ9','e1f5ec7e5bc1bb3a43ee35831209b43e7eb856a0683368345ade63ef7e065031','eyJpdiI6IjBDcXRNb1VVOERCRVlnVGVEeE53NXc9PSIsInZhbHVlIjoic2pxSEtFYWpodDRvZElQLzE3alZSTHR4OUxzaUgzR1greFgydVJKd1JhZz0iLCJtYWMiOiI0NjYyYWQyM2FhYjk5NTBlZTlhMTBkYjgzOTYwNzZlMzRlNTg4ZDk4YmRjMGQwYjA2MDhkMzY4M2JlOTQ5MmRhIiwidGFnIjoiIn0=','B','7','001','002','Baloi Permai','Batam Kota','Batam','Rumah Kontrakan',NULL,NULL,'2026-12-03','menunggu');
 /*!40000 ALTER TABLE `warga` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!50003 SET @saved_cs_client      = @@character_set_client */ ;
@@ -1322,7 +1315,7 @@ USE `trimset`;
 /*!50001 SET collation_connection      = cp850_general_ci */;
 /*!50001 CREATE ALGORITHM=UNDEFINED */
 /*!50013 DEFINER=`trim_admin`@`localhost` SQL SECURITY DEFINER */
-/*!50001 VIEW `v_warga_publik` AS select `w`.`id_warga` AS `id_warga`,`w`.`nama` AS `nama`,(case when (char_length(`w`.`no_hp`) >= 6) then concat(left(`w`.`no_hp`,4),'****',right(`w`.`no_hp`,2)) else '****' end) AS `no_hp_masked`,`w`.`status_verifikasi` AS `status_verifikasi` from `warga` `w` */;
+/*!50001 VIEW `v_warga_publik` AS select `w`.`id_warga` AS `id_warga`,`w`.`nama` AS `nama`,NULL AS `no_hp_masked`,`w`.`status_verifikasi` AS `status_verifikasi` from `warga` `w` */;
 /*!50001 SET character_set_client      = @saved_cs_client */;
 /*!50001 SET character_set_results     = @saved_cs_results */;
 /*!50001 SET collation_connection      = @saved_col_connection */;
@@ -1366,9 +1359,9 @@ GRANT ALL PRIVILEGES ON trimset.* TO 'trim_admin'@'localhost';
 -- users: register (INSERT) + login/read (SELECT) + reset password (UPDATE).
 GRANT SELECT, INSERT, UPDATE ON trimset.users TO 'trim_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE ON trimset.warga TO 'trim_app'@'localhost';
--- Profil pengurus/UBS hanya dibaca aplikasi; dibuat oleh admin/seeder.
-GRANT SELECT ON trimset.pengurus TO 'trim_app'@'localhost';
-GRANT SELECT ON trimset.ubs TO 'trim_app'@'localhost';
+-- Profil pengurus/UBS dibaca dan diperbarui saat ganti nomor WhatsApp.
+GRANT SELECT, UPDATE ON trimset.pengurus TO 'trim_app'@'localhost';
+GRANT SELECT, UPDATE ON trimset.ubs TO 'trim_app'@'localhost';
 GRANT SELECT ON trimset.saldo TO 'trim_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE ON trimset.kategori_sampah TO 'trim_app'@'localhost';
 GRANT SELECT, INSERT, UPDATE ON trimset.pengumuman TO 'trim_app'@'localhost';

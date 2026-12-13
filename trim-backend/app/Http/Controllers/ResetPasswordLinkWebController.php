@@ -53,15 +53,16 @@ class ResetPasswordLinkWebController extends Controller
             'password' => [
                 'required',
                 'string',
-                'min:8',
+                'min:10',
                 'confirmed',
-                'regex:/[A-Za-z]/',
+                'regex:/[a-z]/',
+                'regex:/[A-Z]/',
                 'regex:/[0-9]/',
             ],
         ], [
-            'password.min' => 'Kata sandi minimal 8 karakter.',
+            'password.min' => 'Kata sandi minimal 10 karakter.',
             'password.confirmed' => 'Konfirmasi kata sandi tidak sama.',
-            'password.regex' => 'Kata sandi harus mengandung huruf dan angka.',
+            'password.regex' => 'Kata sandi harus mengandung huruf kecil, huruf besar, dan angka.',
         ]);
 
         $row = $this->links->findValid($idToken, $token);

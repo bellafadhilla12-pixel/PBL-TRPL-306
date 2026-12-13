@@ -22,9 +22,11 @@
 /storage/pail
 /storage/security/
 /storage/backups/*.sql
+/storage/backups/*.sql.json
 /database/security/*.local.sql
 /vendor
 _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+/docs/m10-mitigasi

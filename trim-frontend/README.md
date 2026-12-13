@@ -5,10 +5,10 @@ Project terdiri dari dua bagian yang terpisah:
 
 | Folder | Teknologi | Fungsi |
 |---|---|---|
-| `C:\laragon\www\PBL-TRPL-306` | Flutter | Aplikasi warga, pengurus, dan UBS |
-| `C:\laragon\www\trim-backend` | Laravel 13 + MySQL 8 | REST API, autentikasi, aturan bisnis |
+| `C:\laragon\www\PBL-TRPL-306\trim-frontend` | Flutter | Aplikasi warga, pengurus, dan UBS |
+| `C:\laragon\www\PBL-TRPL-306\trim-backend` | Laravel 13 + MySQL 8 | REST API, autentikasi, aturan bisnis |
 
-Database final: **`trimset`** dari `C:\laragon\www\trimset.sql`.
+Database final: **`trimset`** dari `trim-backend\trimset_final.sql` (import sekali).
 
 ---
 
@@ -29,16 +29,28 @@ Role yang didukung: **warga**, **pengurus**, **ubs**.
 ## Menjalankan Backend
 
 ```bash
-cd C:\laragon\www\trim-backend
+cd C:\laragon\www\PBL-TRPL-306\trim-backend
 composer install
 copy .env.example .env
 php artisan key:generate
 ```
 
-Import skema final (sekali saja):
+Import skema final (sekali saja, sebagai root):
 
-```bat
-cmd /c "\"C:\laragon\bin\mysql\mysql-8.4.6-winx64\bin\mysql.exe\" -u root < \"C:\laragon\www\trimset.sql\""
+```powershell
+$mysql = 'C:\laragon\bin\mysql\mysql-8.4.6-winx64\bin\mysql.exe'
+& $mysql -u root -e "source C:/laragon/www/PBL-TRPL-306/trim-backend/trimset_final.sql"
+```
+
+Isi `trim-backend/.env` (paling sederhana untuk lokal):
+
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=trimset
+DB_USERNAME=root
+DB_PASSWORD=
 ```
 
 Lalu:
@@ -53,27 +65,113 @@ php artisan serve --host=0.0.0.0 --port=3000
 > tabel domain `trimset`. Untuk reset data demo gunakan `php artisan db:seed --force`.
 
 Detail konfigurasi, endpoint, trigger, dan rumus saldo ada di
-`C:\laragon\www\trim-backend\README.md`.
+`trim-backend\README.md`.
 
 ---
 
 ## Menjalankan Flutter
 
 ```bash
-cd C:\laragon\www\PBL-TRPL-306
+cd C:\laragon\www\PBL-TRPL-306\trim-frontend
 flutter pub get
 flutter run -d chrome
 ```
 
-Base URL API otomatis:
+Alamat API diatur lewat `--dart-define=API_BASE_URL=...` (dibaca oleh
+`lib/services/api_client.dart`). Tanpa dart-define, alamat default:
 
 | Target | URL |
 |---|---|
 | Web / Windows / iOS | `http://127.0.0.1:3000/api` |
 | Emulator Android | `http://10.0.2.2:3000/api` |
-| HP fisik | ubah `ApiClient.overrideBaseUrl` ke IP LAN komputer |
+| HP fisik | isi lewat dart-define, mis. `http://192.168.1.10:3000/api` |
+
+Contoh menjalankan di HP fisik:
+
+```bash
+flutter run --dart-define=API_BASE_URL=http://192.168.1.10:3000/api
+```
 
 Server harus berjalan di port `3000`.
+
+---
+
+## Build APK
+
+APK tidak disimpan di repo (folder `build/` diabaikan Git), jadi setiap device
+harus build sendiri. Hasil build ada di
+`build\app\outputs\flutter-apk\app-release.apk`.
+
+```bash
+cd C:\laragon\www\PBL-TRPL-306\trim-frontend
+flutter pub get
+flutter build apk --release --dart-define=API_BASE_URL=http://IP-LAN-komputer:3000/api
+```
+
+Install ke HP yang terhubung USB:
+
+```bash
+adb install -r build\app\outputs\flutter-apk\app-release.apk
+```
+
+> Release masih memakai debug keystore (lihat `android/app/build.gradle.kts`),
+> jadi cocok untuk demo, bukan untuk Play Store.
+
+---
+
+## Akses API dari luar jaringan (ngrok)
+
+Cocok saat HP dan komputer tidak berada di WiFi yang sama.
+
+1. Install ngrok dan hubungkan akun:
+
+   ```bash
+   winget install ngrok.ngrok
+   ngrok config add-authtoken <TOKEN>
+   ```
+
+2. Jalankan backend (terminal 1):
+
+   ```bash
+   cd C:\laragon\www\PBL-TRPL-306\trim-backend
+   php artisan serve --host=0.0.0.0 --port=3000
+   ```
+
+3. Jalankan tunnel (terminal 2):
+
+   ```bash
+   ngrok http 3000
+   ```
+
+   Catat URL HTTPS yang muncul, mis. `https://nama-kamu.ngrok-free.dev`.
+
+4. Sesuaikan `trim-backend/.env`, lalu jalankan `php artisan config:clear`:
+
+   ```env
+   APP_URL=https://nama-kamu.ngrok-free.dev
+   WA_RESET_LINK_BASE_URL=https://nama-kamu.ngrok-free.dev
+   ```
+
+5. Jalankan atau build aplikasi dengan URL ngrok:
+
+   ```bash
+   flutter run --dart-define=API_BASE_URL=https://nama-kamu.ngrok-free.dev/api
+   ```
+
+   ```bash
+   flutter build apk --release --dart-define=API_BASE_URL=https://nama-kamu.ngrok-free.dev/api
+   ```
+
+Catatan:
+
+- Domain gratis ngrok tetap per akun, jadi APK cukup di-build sekali selama
+  akun dan domainnya tidak berubah.
+- Kuota gratis ±1 GB dan 20.000 request per bulan; laptop dan agent ngrok
+  harus tetap hidup selama aplikasi dipakai.
+- URL API menjadi publik. Akun demo di README bisa dipakai siapa pun yang tahu
+  URL tersebut, jadi hentikan ngrok setelah demo.
+- Halaman peringatan ngrok hanya muncul untuk GET dari browser; aplikasi
+  Flutter tidak terpengaruh.
 
 ---
 
@@ -93,7 +191,7 @@ Server harus berjalan di port `3000`.
 Backend:
 
 ```bash
-cd C:\laragon\www\trim-backend
+cd C:\laragon\www\PBL-TRPL-306\trim-backend
 php artisan test
 php artisan route:list --path=api
 ```
@@ -101,7 +199,7 @@ php artisan route:list --path=api
 Flutter:
 
 ```bash
-cd C:\laragon\www\PBL-TRPL-306
+cd C:\laragon\www\PBL-TRPL-306\trim-frontend
 flutter analyze lib
 flutter test
 flutter build web --release
@@ -113,21 +211,22 @@ flutter build web --release
 
 ```text
 PBL-TRPL-306/
-├── lib/
-│   ├── screens/warga/       # beranda, antrean, dompet, katalog, profil
-│   ├── screens/pengurus/    # verifikasi, kelola jadwal, katalog, rekap
-│   ├── screens/ubs/         # profil & rekap UBS
-│   └── services/            # ApiClient & AnnouncementStore
-├── android/ ios/ web/ ...
-└── test/
-
-trim-backend/
-├── app/Http/Controllers/Api/
-├── app/Models/
-├── app/Services/SaldoService.php
-├── database/migrations/     # hanya personal_access_tokens
-├── database/migrations-legacy/
-└── database/seeders/
+├── trim-frontend/
+│   ├── lib/
+│   │   ├── screens/warga/       # beranda, antrean, dompet, katalog, profil
+│   │   ├── screens/pengurus/    # verifikasi, kelola jadwal, katalog, rekap
+│   │   ├── screens/ubs/         # profil & rekap UBS
+│   │   └── services/            # ApiClient & AnnouncementStore
+│   ├── android/ ios/ web/ ...
+│   └── test/
+└── trim-backend/
+    ├── app/Http/Controllers/Api/
+    ├── app/Models/
+    ├── app/Services/SaldoService.php
+    ├── database/migrations/     # hanya personal_access_tokens
+    ├── database/migrations-legacy/
+    ├── database/seeders/
+    └── trimset_final.sql
 ```
 
 ---

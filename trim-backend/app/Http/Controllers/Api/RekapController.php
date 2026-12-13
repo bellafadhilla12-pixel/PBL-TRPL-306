@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Pencairan;
 use App\Models\TransaksiPenimbangan;
+use App\Models\Warga;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -36,24 +37,32 @@ class RekapController extends Controller
         $sampah = $this->sampahData($awal, $akhir);
         $kas = $this->kasData($awal, $akhir);
 
-        $topWarga = TransaksiPenimbangan::query()
+        $topWargaRows = TransaksiPenimbangan::query()
             ->join('antrian as a', 'a.id_antrian', '=', 'transaksi_penimbangan.id_antrian')
             ->join('warga as w', 'w.id_warga', '=', 'a.id_warga')
             ->where('transaksi_penimbangan.status', 'sukses')
             ->whereBetween('transaksi_penimbangan.tanggal_transaksi', [$awal, $akhir])
-            ->groupBy('w.id_warga', 'w.nama', 'w.no_hp')
-            ->selectRaw('w.id_warga, w.nama, w.no_hp,
+            ->groupBy('w.id_warga', 'w.nama')
+            ->selectRaw('w.id_warga, w.nama,
                 SUM(transaksi_penimbangan.total_nilai) as total_nilai,
                 SUM(transaksi_penimbangan.total_berat) as total_berat_kg')
             ->orderByDesc('total_nilai')
             ->limit(5)
-            ->get()
+            ->get();
+
+        // no_hp dienkripsi at-rest, jadi tidak boleh diambil lewat selectRaw
+        // (hasilnya ciphertext). Ambil lewat model agar cast `encrypted` aktif.
+        $phones = Warga::query()
+            ->whereIn('id_warga', $topWargaRows->pluck('id_warga'))
+            ->pluck('no_hp', 'id_warga');
+
+        $topWarga = $topWargaRows
             ->map(fn ($row) => [
                 'warga' => [
                     'id' => (int) $row->id_warga,
                     'id_warga' => (int) $row->id_warga,
                     'nama' => $row->nama,
-                    'whatsapp' => $row->no_hp,
+                    'whatsapp' => $phones[(int) $row->id_warga] ?? null,
                 ],
                 'total_nilai' => (float) $row->total_nilai,
                 'total_berat_kg' => (float) $row->total_berat_kg,

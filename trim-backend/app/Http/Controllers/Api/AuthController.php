@@ -9,6 +9,7 @@ use App\Models\Warga;
 use App\Services\WargaProfileService;
 use App\Support\DatabaseError;
 use App\Support\PhoneNumber;
+use App\Support\PiiHasher;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -35,8 +36,9 @@ class AuthController extends Controller
             'password' => [
                 'required',
                 'string',
-                'min:8',
-                'regex:/[A-Za-z]/',
+                'min:10',
+                'regex:/[a-z]/',
+                'regex:/[A-Z]/',
                 'regex:/[0-9]/',
             ],
             'alamat' => ['nullable', 'string', 'max:255'],
@@ -51,8 +53,8 @@ class AuthController extends Controller
             'keterangan_tempat_tinggal' => ['nullable', 'string', 'max:255'],
             'detail_tempat_tinggal' => ['nullable', 'string', 'max:255'],
         ], [
-            'password.min' => 'Kata sandi minimal 8 karakter.',
-            'password.regex' => 'Kata sandi harus mengandung huruf dan angka.',
+            'password.min' => 'Kata sandi minimal 10 karakter.',
+            'password.regex' => 'Kata sandi harus mengandung huruf kecil, huruf besar, dan angka.',
         ]);
 
         $noHp = PhoneNumber::normalize((string) ($data['no_hp'] ?? $data['whatsapp'] ?? ''));
@@ -80,7 +82,7 @@ class AuthController extends Controller
             ]);
         }
 
-        if (Warga::where('no_hp', $noHp)->exists()) {
+        if (Warga::where('no_hp_hash', PiiHasher::phone($noHp))->exists()) {
             throw ValidationException::withMessages([
                 'whatsapp' => ['Nomor WhatsApp sudah terdaftar.'],
             ]);
@@ -181,7 +183,9 @@ class AuthController extends Controller
 
         // Nomor HP juga boleh dipakai jika username berbeda.
         if (! $user) {
-            $warga = Warga::with('user')->whereIn('no_hp', $kandidat)->first();
+            $warga = Warga::with('user')
+                ->whereIn('no_hp_hash', PiiHasher::phoneCandidates($kandidat))
+                ->first();
             $user = $warga?->user;
         }
 
@@ -195,6 +199,8 @@ class AuthController extends Controller
                 result: 'failed',
                 httpStatus: 401,
             );
+
+            $request->attributes->set('audit_handled', true);
 
             throw ValidationException::withMessages([
                 'username' => ['Nomor WhatsApp/Username atau kata sandi salah.'],
@@ -211,6 +217,8 @@ class AuthController extends Controller
                 actorUserId: $user->id_user,
                 actorRole: $user->role,
             );
+
+            $request->attributes->set('audit_handled', true);
 
             throw ValidationException::withMessages([
                 'username' => ['Akun ini sedang dinonaktifkan.'],

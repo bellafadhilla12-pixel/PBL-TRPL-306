@@ -7,15 +7,15 @@
 
 USE trimset;
 
+-- no_hp kini disimpan sebagai ciphertext (cast `encrypted`), sehingga masking
+-- di SQL tidak mungkin dilakukan tanpa kunci. View hanya mengekspos kolom
+-- dummy agar kontrak kolom tetap sama; nilai asli tidak pernah keluar ke
+-- trim_reader.
 CREATE OR REPLACE VIEW v_warga_publik AS
 SELECT
     w.id_warga,
     w.nama,
-    CASE
-        WHEN CHAR_LENGTH(w.no_hp) >= 6
-            THEN CONCAT(LEFT(w.no_hp, 4), '****', RIGHT(w.no_hp, 2))
-        ELSE '****'
-    END AS no_hp_masked,
+    CAST(NULL AS CHAR) AS no_hp_masked,
     w.status_verifikasi
 FROM warga AS w;
 

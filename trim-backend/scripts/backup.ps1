@@ -15,6 +15,7 @@ if (-not $Password) {
         if ($User -eq 'trim_admin') { $Password = $creds.admin }
         elseif ($User -eq 'trim_app') { $Password = $creds.app }
         elseif ($User -eq 'trim_reader') { $Password = $creds.reader }
+        elseif ($User -eq 'root') { $Password = $creds.root }
     }
 }
 

@@ -6,6 +6,7 @@ use App\Models\Pengurus;
 use App\Models\Ubs;
 use App\Models\User;
 use App\Models\Warga;
+use App\Support\PiiHasher;
 use InvalidArgumentException;
 
 /**
@@ -54,7 +55,9 @@ class AccountPhoneService
         match ($user->role) {
             'warga' => Warga::query()
                 ->where('id_user', $user->id_user)
-                ->update(['no_hp' => $noHp]),
+                ->first()
+                ?->forceFill(['no_hp' => $noHp])
+                ->save(),
             'pengurus' => Pengurus::query()
                 ->where('id_user', $user->id_user)
                 ->update([
@@ -84,7 +87,7 @@ class AccountPhoneService
             ->where('id_user', '!=', $kecualiUserId)
             ->exists()
             || Warga::query()
-                ->where('no_hp', $noHp)
+                ->where('no_hp_hash', PiiHasher::phone($noHp))
                 ->where('id_user', '!=', $kecualiUserId)
                 ->exists()
             || Pengurus::query()
