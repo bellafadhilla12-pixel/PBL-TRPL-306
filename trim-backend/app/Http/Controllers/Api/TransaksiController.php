@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Antrian;
+use App\Models\JadwalPenimbangan;
 use App\Models\KategoriSampah;
 use App\Models\TransaksiPenimbangan;
 use App\Support\DatabaseError;
@@ -40,10 +41,17 @@ class TransaksiController extends Controller
         if (! empty($data['id_antrian'])) {
             $antrian = Antrian::find($data['id_antrian']);
         } elseif (! empty($data['warga_id'])) {
-            $antrian = Antrian::where('id_warga', $data['warga_id'])
+            // Kompatibilitas klien lama: jangan memilih antrean historis atau ambigu.
+            $kandidat = Antrian::where('id_warga', $data['warga_id'])
                 ->where('status', 'menunggu')
-                ->orderByDesc('id_antrian')
-                ->first();
+                ->whereHas('jadwal', fn ($q) => $q->where('status', 'aktif'))
+                ->limit(2)->get();
+            if ($kandidat->count() > 1) {
+                throw ValidationException::withMessages([
+                    'id_antrian' => ['Ada lebih dari satu antrean aktif. Pilih ID antrean yang tepat.'],
+                ]);
+            }
+            $antrian = $kandidat->first();
         }
 
         if (! $antrian) {
@@ -69,12 +77,28 @@ class TransaksiController extends Controller
         });
 
         try {
-            $transaksi = DB::transaction(function () use ($antrian, $pengurus, $items) {
+            $payload = DB::transaction(function () use ($antrian, $pengurus, $items, $data) {
+                // Urutan kunci sama dengan pembatalan/penyelesaian jadwal.
+                $jadwal = JadwalPenimbangan::whereKey($antrian->id_jadwal)
+                    ->lockForUpdate()->firstOrFail();
+                if ($jadwal->status !== 'aktif') {
+                    throw ValidationException::withMessages([
+                        'id_antrian' => ['Jadwal penimbangan tidak aktif.'],
+                    ]);
+                }
+
                 $antrian = Antrian::whereKey($antrian->id_antrian)
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                if ($antrian->status !== 'menunggu') {
+                if ((int) $antrian->id_jadwal !== (int) $jadwal->id_jadwal
+                    || (isset($data['warga_id']) && (int) $antrian->id_warga !== (int) $data['warga_id'])) {
+                    throw ValidationException::withMessages([
+                        'id_antrian' => ['Antrean tidak sesuai dengan warga atau jadwal.'],
+                    ]);
+                }
+
+                if ($antrian->status !== 'menunggu' || $antrian->transaksi()->exists()) {
                     throw ValidationException::withMessages([
                         'id_antrian' => ['Antrean tidak berstatus menunggu.'],
                     ]);
@@ -100,7 +124,21 @@ class TransaksiController extends Controller
                     ]);
                 }
 
-                return $transaksi->fresh();
+                // Trigger MySQL mungkin sudah menyelesaikan antrean. Jangan
+                // menulis ulang status jika sudah selesai; SQLite tidak punya trigger.
+                $antrian->refresh();
+                if ($antrian->status === 'menunggu') {
+                    $antrian->update(['status' => 'selesai']);
+                }
+                if ($antrian->status !== 'selesai') {
+                    throw ValidationException::withMessages([
+                        'id_antrian' => ['Status antrean tidak dapat diselesaikan.'],
+                    ]);
+                }
+
+                // Bentuk respons sebelum commit agar kegagalan payload tidak
+                // menampilkan error setelah transaksi telanjur tersimpan.
+                return $this->payload($transaksi->fresh()->load($this->relations()));
             });
         } catch (QueryException $e) {
             if ($message = DatabaseError::triggerMessage($e)) {
@@ -112,7 +150,7 @@ class TransaksiController extends Controller
 
         return response()->json([
             'message' => 'Transaksi penimbangan tersimpan.',
-            'data' => $this->payload($transaksi->load($this->relations())),
+            'data' => $payload,
         ], 201);
     }
 

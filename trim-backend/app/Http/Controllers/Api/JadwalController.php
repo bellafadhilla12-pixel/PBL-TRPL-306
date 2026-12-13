@@ -361,20 +361,24 @@ class JadwalController extends Controller
                 $jadwal->tanggal_penimbangan->toDateString().' '.$jadwal->waktu_selesai,
                 'Asia/Jakarta'
             );
-            $masihMenunggu = $jadwal->antrian()->whereNotIn('status', ['selesai', 'batal'])
-                ->lockForUpdate()->get()->isNotEmpty();
+            $pendaftaran = $jadwal->antrian()->lockForUpdate()->get();
+            $masihMenunggu = $pendaftaran->whereNotIn('status', ['selesai', 'batal'])->isNotEmpty();
         } else {
             // Pencairan tidak mempunyai kolom jam; selesai setelah hari pelaksanaan.
             $akhir = CarbonImmutable::parse(
                 $jadwal->tanggal_pencairan->toDateString(), 'Asia/Jakarta'
             )->endOfDay();
-            $masihMenunggu = $jadwal->pencairan()->whereNotIn('status', ['selesai', 'ditolak'])
-                ->lockForUpdate()->get()->isNotEmpty();
+            $pendaftaran = $jadwal->pencairan()->lockForUpdate()->get();
+            $masihMenunggu = $pendaftaran->whereNotIn('status', ['selesai', 'ditolak'])->isNotEmpty();
         }
 
-        if ($sekarang->lessThanOrEqualTo($akhir) || $masihMenunggu) {
+        // Pembatalan/penolakan tidak memenuhi kuota transaksi selesai.
+        $kuotaSelesai = $jadwal->kuota > 0
+            && $pendaftaran->where('status', 'selesai')->count() >= $jadwal->kuota;
+
+        if ($masihMenunggu || (! $kuotaSelesai && $sekarang->lessThanOrEqualTo($akhir))) {
             throw ValidationException::withMessages([
-                'jadwal' => ['Jadwal belum berakhir atau masih memiliki pendaftaran yang belum diselesaikan.'],
+                'jadwal' => ['Jadwal belum berakhir dan kuota belum selesai, atau masih memiliki pendaftaran yang belum diselesaikan.'],
             ]);
         }
     }

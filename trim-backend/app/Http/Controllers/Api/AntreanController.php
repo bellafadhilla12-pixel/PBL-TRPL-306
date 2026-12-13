@@ -138,6 +138,10 @@ class AntreanController extends Controller
         $items = Antrian::with(['warga.user', 'jadwal'])
             ->when($request->query('id_jadwal'), fn ($q, $id) => $q->where('id_jadwal', $id))
             ->when($request->query('status'), fn ($q, $status) => $q->where('status', $status))
+            // Filter khusus layar operasional; riwayat lama tetap dapat diakses.
+            ->when($request->boolean('aktif'), fn ($q) => $q->whereHas(
+                'jadwal', fn ($j) => $j->where('status', 'aktif')
+            ))
             ->orderBy('id_jadwal')
             ->orderBy('no_antrian')
             ->get()

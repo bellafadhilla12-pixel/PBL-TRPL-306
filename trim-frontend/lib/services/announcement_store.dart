@@ -176,7 +176,7 @@ class AnnouncementStore {
     return now.isAfter(end);
   }
 
-  /// Muat jadwal aktif dan minta backend menyelesaikan jadwal yang sudah lewat.
+  /// Muat jadwal aktif dan minta backend memeriksa jadwal lewat atau penuh.
   static Future<String?> loadPengurus() async {
     var res = await ApiClient.get('/jadwal?status=aktif');
     if (!res.isSuccess) return res.firstError;
@@ -185,9 +185,10 @@ class AnnouncementStore {
     var berubah = false;
     for (final data in awal) {
       final id = data.id;
+      final kuotaPenuh = data.kuota > 0 && data.terdaftar >= data.kuota;
       if (id == null ||
           data.statusJadwal != 'aktif' ||
-          !_waktuJadwalBerlalu(data)) {
+          (!kuotaPenuh && !_waktuJadwalBerlalu(data))) {
         continue;
       }
       final hasil = await ApiClient.patch('/jadwal/${data.jenis}/$id', {

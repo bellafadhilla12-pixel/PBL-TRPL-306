@@ -569,4 +569,77 @@ class JadwalCancellationTest extends TestCase
                 ->assertStatus(422)->assertJsonValidationErrors('jadwal');
         }
     }
+
+    public function test_timbangan_penuh_dapat_selesai_lebih_awal(): void
+    {
+        $data = $this->siapkanDataJadwal(1);
+        $this->withToken($data['token']);
+        $url = '/api/jadwal/timbangan/'.$data['idJadwal'];
+        $this->patchJson($url, ['status' => 'selesai'])->assertStatus(422);
+        DB::table('antrian')->where('id_antrian', $data['idAntrean'])->update(['status' => 'batal']);
+        $this->patchJson($url, ['status' => 'selesai'])->assertStatus(422);
+        DB::table('antrian')->where('id_antrian', $data['idAntrean'])->update(['status' => 'selesai']);
+        $this->patchJson($url, ['status' => 'selesai'])->assertOk()->assertJsonPath('data.status', 'selesai');
+        $this->postJson('/api/jadwal', $this->payloadJadwalBaru('timbangan'))->assertCreated();
+    }
+
+    public function test_pencairan_penuh_dapat_selesai_lebih_awal(): void
+    {
+        $data = $this->siapkanDataJadwal();
+        $this->withToken($data['token']);
+        $payload = $this->payloadJadwalBaru('pencairan');
+        $payload['kuota'] = 1;
+        $id = $this->postJson('/api/jadwal', $payload)->assertCreated()->json('data.id');
+        $url = '/api/jadwal/pencairan/'.$id;
+        $this->patchJson($url, ['status' => 'selesai'])->assertStatus(422);
+        $idPencairan = DB::table('pencairan')->insertGetId([
+            'id_warga' => $data['idWarga'], 'id_jadwal_pencairan' => $id,
+            'jumlah' => 20000, 'status' => 'diajukan',
+        ]);
+        $this->patchJson($url, ['status' => 'selesai'])->assertStatus(422);
+        DB::table('pencairan')->where('id_pencairan', $idPencairan)
+            ->update(['status' => 'disetujui', 'id_pengurus' => $data['idPengurus']]);
+        $this->patchJson($url, ['status' => 'selesai'])->assertStatus(422);
+        DB::table('pencairan')->where('id_pencairan', $idPencairan)->update(['status' => 'ditolak']);
+        $this->patchJson($url, ['status' => 'selesai'])->assertStatus(422);
+        DB::table('pencairan')->where('id_pencairan', $idPencairan)->update(['status' => 'selesai']);
+        $this->patchJson($url, ['status' => 'selesai'])->assertOk()->assertJsonPath('data.status', 'selesai');
+        $this->assertDatabaseHas('pencairan', ['id_pencairan' => $idPencairan, 'status' => 'selesai', 'jumlah' => 20000]);
+        $this->postJson('/api/jadwal', $payload)->assertCreated();
+    }
+
+    public function test_daftar_antrean_operasional_hanya_jadwal_dipilih_dan_menunggu(): void
+    {
+        $data = $this->siapkanDataJadwal();
+        $this->withToken($data['token']);
+        $lama = DB::table('jadwal_penimbangan')->insertGetId([
+            'id_pengurus' => $data['idPengurus'],
+            'tanggal_penimbangan' => now()->subDay()->toDateString(),
+            'waktu_mulai' => '09:00:00', 'waktu_selesai' => '12:00:00',
+            'kuota' => 5, 'status' => 'selesai',
+        ]);
+        $idLama = DB::table('antrian')->insertGetId([
+            'id_warga' => $data['idWarga'], 'id_jadwal' => $lama,
+            'no_antrian' => 1, 'status' => 'menunggu',
+        ]);
+        $this->getJson('/api/antrean?id_jadwal='.$data['idJadwal'].'&status=menunggu&aktif=1')
+            ->assertOk()->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $data['idAntrean']);
+        $this->getJson('/api/antrean?id_jadwal='.$lama.'&status=menunggu&aktif=1')
+            ->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/antrean?id_jadwal='.$lama)
+            ->assertOk()->assertJsonPath('data.0.id', $idLama);
+    }
+
+    public function test_antrean_selesai_tidak_muncul_di_daftar_operasional(): void
+    {
+        $data = $this->siapkanDataJadwal();
+        $this->withToken($data['token']);
+        $url = '/api/antrean?id_jadwal='.$data['idJadwal'];
+        $this->getJson($url.'&status=menunggu&aktif=1')->assertOk()->assertJsonCount(1, 'data');
+        DB::table('antrian')->where('id_antrian', $data['idAntrean'])->update(['status' => 'selesai']);
+        $this->getJson($url.'&status=menunggu&aktif=1')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson($url)->assertOk()->assertJsonPath('data.0.status', 'selesai');
+        $this->assertDatabaseHas('antrian', ['id_antrian' => $data['idAntrean'], 'status' => 'selesai']);
+    }
 }
