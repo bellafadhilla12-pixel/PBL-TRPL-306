@@ -131,73 +131,78 @@ class DompetController extends Controller
             return response()->json(['message' => 'Warga belum terverifikasi pengurus.'], 422);
         }
 
-        $jadwal = isset($data['id_jadwal_pencairan'])
-            ? JadwalPencairan::find($data['id_jadwal_pencairan'])
-            : JadwalPencairan::where('status', 'aktif')
-                ->whereDate('batas_pendaftaran', '>=', today())
-                ->whereDate('tanggal_pencairan', '>=', today())
-                ->whereDoesntHave('pencairan', fn ($q) => $q->where('id_warga', $warga->id_warga))
-                ->orderBy('tanggal_pencairan')
-                ->first();
+        return DB::transaction(function () use ($data, $warga, $jumlah) {
+            $jadwal = isset($data['id_jadwal_pencairan'])
+                ? JadwalPencairan::whereKey($data['id_jadwal_pencairan'])
+                    ->lockForUpdate()
+                    ->first()
+                : JadwalPencairan::where('status', 'aktif')
+                    ->whereDate('batas_pendaftaran', '>=', today())
+                    ->whereDate('tanggal_pencairan', '>=', today())
+                    ->whereDoesntHave('pencairan', fn ($q) => $q->where('id_warga', $warga->id_warga))
+                    ->orderBy('tanggal_pencairan')
+                    ->lockForUpdate()
+                    ->first();
 
-        if (! $jadwal) {
-            return response()->json([
-                'message' => 'Belum ada jadwal pencairan aktif yang belum kamu ikuti. Hubungi pengurus.',
-            ], 422);
-        }
-
-        $sudahAda = Pencairan::where('id_warga', $warga->id_warga)
-            ->where('id_jadwal_pencairan', $jadwal->id_jadwal_pencairan)
-            ->exists();
-
-        if ($sudahAda) {
-            return response()->json([
-                'message' => 'Kamu sudah memiliki pengajuan pada jadwal pencairan ini.',
-            ], 422);
-        }
-
-        if ($jadwal->status !== 'aktif') {
-            return response()->json(['message' => 'Jadwal pencairan tidak aktif.'], 422);
-        }
-
-        if ($jadwal->batas_pendaftaran?->isBefore(today())) {
-            return response()->json(['message' => 'Pendaftaran pencairan sudah ditutup.'], 422);
-        }
-
-        $terisi = Pencairan::where('id_jadwal_pencairan', $jadwal->id_jadwal_pencairan)
-            ->where('status', '!=', 'ditolak')
-            ->count();
-
-        if ($terisi >= $jadwal->kuota) {
-            return response()->json(['message' => 'Kuota pencairan sudah penuh.'], 422);
-        }
-
-        $tersedia = $this->saldo->saldoTersedia($warga);
-        if ($jumlah > $tersedia) {
-            return response()->json([
-                'message' => 'Saldo tersedia hanya Rp '.number_format($tersedia, 0, ',', '.').'.',
-            ], 422);
-        }
-
-        try {
-            $pencairan = Pencairan::create([
-                'id_warga' => $warga->id_warga,
-                'id_jadwal_pencairan' => $jadwal->id_jadwal_pencairan,
-                'jumlah' => $jumlah,
-                'catatan' => $data['catatan'] ?? null,
-            ]);
-        } catch (QueryException $e) {
-            if ($message = DatabaseError::triggerMessage($e)) {
-                return response()->json(['message' => $message], 422);
+            if (! $jadwal) {
+                return response()->json([
+                    'message' => 'Belum ada jadwal pencairan aktif yang belum kamu ikuti. Hubungi pengurus.',
+                ], 422);
             }
 
-            throw $e;
-        }
+            $sudahAda = Pencairan::where('id_warga', $warga->id_warga)
+                ->where('id_jadwal_pencairan', $jadwal->id_jadwal_pencairan)
+                ->exists();
 
-        return response()->json([
-            'message' => 'Pengajuan pencairan dikirim, menunggu persetujuan pengurus.',
-            'data' => $this->payload($pencairan->fresh()->load(['warga.user', 'jadwal', 'pengurus'])),
-        ], 201);
+            if ($sudahAda) {
+                return response()->json([
+                    'message' => 'Kamu sudah memiliki pengajuan pada jadwal pencairan ini.',
+                ], 422);
+            }
+
+            if ($jadwal->status !== 'aktif') {
+                return response()->json(['message' => 'Jadwal pencairan tidak aktif.'], 422);
+            }
+
+            if ($jadwal->batas_pendaftaran?->isBefore(today())) {
+                return response()->json(['message' => 'Pendaftaran pencairan sudah ditutup.'], 422);
+            }
+
+            $terisi = Pencairan::where('id_jadwal_pencairan', $jadwal->id_jadwal_pencairan)
+                ->where('status', '!=', 'ditolak')
+                ->count();
+
+            if ($terisi >= $jadwal->kuota) {
+                return response()->json(['message' => 'Kuota pencairan sudah penuh.'], 422);
+            }
+
+            $tersedia = $this->saldo->saldoTersedia($warga);
+            if ($jumlah > $tersedia) {
+                return response()->json([
+                    'message' => 'Saldo tersedia hanya Rp '.number_format($tersedia, 0, ',', '.').'.',
+                ], 422);
+            }
+
+            try {
+                $pencairan = Pencairan::create([
+                    'id_warga' => $warga->id_warga,
+                    'id_jadwal_pencairan' => $jadwal->id_jadwal_pencairan,
+                    'jumlah' => $jumlah,
+                    'catatan' => $data['catatan'] ?? null,
+                ]);
+            } catch (QueryException $e) {
+                if ($message = DatabaseError::triggerMessage($e)) {
+                    return response()->json(['message' => $message], 422);
+                }
+
+                throw $e;
+            }
+
+            return response()->json([
+                'message' => 'Pengajuan pencairan dikirim, menunggu persetujuan pengurus.',
+                'data' => $this->payload($pencairan->fresh()->load(['warga.user', 'jadwal', 'pengurus'])),
+            ], 201);
+        });
     }
 
     /**
