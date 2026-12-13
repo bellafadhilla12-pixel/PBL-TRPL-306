@@ -10,6 +10,7 @@ use App\Support\DatabaseError;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class AntreanController extends Controller
@@ -41,71 +42,75 @@ class AntreanController extends Controller
             ], 422);
         }
 
-        $jadwal = JadwalPenimbangan::findOrFail($idJadwal);
+        return DB::transaction(function () use ($idJadwal, $warga) {
+            $jadwal = JadwalPenimbangan::whereKey($idJadwal)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        if ($jadwal->status !== 'aktif') {
-            return response()->json(['message' => 'Jadwal penimbangan tidak aktif.'], 422);
-        }
-
-        if ($jadwal->tanggal_penimbangan?->isBefore(today())) {
-            return response()->json(['message' => 'Jadwal penimbangan sudah lewat.'], 422);
-        }
-
-        $terisi = Antrian::where('id_jadwal', $jadwal->id_jadwal)
-            ->where('status', '!=', 'batal')
-            ->count();
-
-        if ($terisi >= $jadwal->kuota) {
-            return response()->json(['message' => 'Kuota penimbangan sudah penuh.'], 422);
-        }
-
-        $existing = Antrian::where('id_warga', $warga->id_warga)
-            ->where('id_jadwal', $jadwal->id_jadwal)
-            ->first();
-
-        if ($existing && $existing->status !== 'batal') {
-            return response()->json([
-                'message' => 'Kamu sudah mengambil antrean pada jadwal ini.',
-            ], 422);
-        }
-
-        if ($existing && $existing->transaksi()->exists()) {
-            return response()->json([
-                'message' => 'Antrean ini sudah memiliki transaksi dan tidak bisa dipakai ulang.',
-            ], 422);
-        }
-
-        try {
-            if ($existing) {
-                // Unique (id_warga, id_jadwal) membuat baris batal harus
-                // dipakai ulang, bukan dibuat baris baru.
-                $next = (int) Antrian::where('id_jadwal', $jadwal->id_jadwal)
-                    ->max('no_antrian') + 1;
-
-                $existing->update([
-                    'no_antrian' => $next,
-                    'waktu_daftar' => now(),
-                    'status' => 'menunggu',
-                ]);
-                $antrian = $existing;
-            } else {
-                $antrian = Antrian::create([
-                    'id_warga' => $warga->id_warga,
-                    'id_jadwal' => $jadwal->id_jadwal,
-                ]);
-            }
-        } catch (QueryException $e) {
-            if ($message = DatabaseError::triggerMessage($e)) {
-                return response()->json(['message' => $message], 422);
+            if ($jadwal->status !== 'aktif') {
+                return response()->json(['message' => 'Jadwal penimbangan tidak aktif.'], 422);
             }
 
-            throw $e;
-        }
+            if ($jadwal->tanggal_penimbangan?->isBefore(today())) {
+                return response()->json(['message' => 'Jadwal penimbangan sudah lewat.'], 422);
+            }
 
-        return response()->json([
-            'message' => 'Antrean timbang berhasil dibuat.',
-            'data' => $this->payload($antrian->fresh()->load(['jadwal', 'warga.user'])),
-        ], 201);
+            $terisi = Antrian::where('id_jadwal', $jadwal->id_jadwal)
+                ->where('status', '!=', 'batal')
+                ->count();
+
+            if ($terisi >= $jadwal->kuota) {
+                return response()->json(['message' => 'Kuota penimbangan sudah penuh.'], 422);
+            }
+
+            $existing = Antrian::where('id_warga', $warga->id_warga)
+                ->where('id_jadwal', $jadwal->id_jadwal)
+                ->first();
+
+            if ($existing && $existing->status !== 'batal') {
+                return response()->json([
+                    'message' => 'Kamu sudah mengambil antrean pada jadwal ini.',
+                ], 422);
+            }
+
+            if ($existing && $existing->transaksi()->exists()) {
+                return response()->json([
+                    'message' => 'Antrean ini sudah memiliki transaksi dan tidak bisa dipakai ulang.',
+                ], 422);
+            }
+
+            try {
+                if ($existing) {
+                    // Unique (id_warga, id_jadwal) membuat baris batal harus
+                    // dipakai ulang, bukan dibuat baris baru.
+                    $next = (int) Antrian::where('id_jadwal', $jadwal->id_jadwal)
+                        ->max('no_antrian') + 1;
+
+                    $existing->update([
+                        'no_antrian' => $next,
+                        'waktu_daftar' => now(),
+                        'status' => 'menunggu',
+                    ]);
+                    $antrian = $existing;
+                } else {
+                    $antrian = Antrian::create([
+                        'id_warga' => $warga->id_warga,
+                        'id_jadwal' => $jadwal->id_jadwal,
+                    ]);
+                }
+            } catch (QueryException $e) {
+                if ($message = DatabaseError::triggerMessage($e)) {
+                    return response()->json(['message' => $message], 422);
+                }
+
+                throw $e;
+            }
+
+            return response()->json([
+                'message' => 'Antrean timbang berhasil dibuat.',
+                'data' => $this->payload($antrian->fresh()->load(['jadwal', 'warga.user'])),
+            ], 201);
+        });
     }
 
     /**

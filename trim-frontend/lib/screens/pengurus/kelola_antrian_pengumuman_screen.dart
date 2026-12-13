@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'rekap_gabungan_screen.dart';
 import 'verifikasi_warga_screen.dart';
@@ -34,7 +35,11 @@ class _KelolaAntrianPengumumanScreenState
   String selesai = '12:00 WIB';
   String slot = '09:00 - 09:30 WIB';
   bool pengumumanDikirim = false;
-  int kuotaPencairan = 1;
+  int kuotaPencairan = 0;
+  final _kuotaController = TextEditingController(text: '0');
+  bool _memuatJadwal = false;
+  bool _mutasiJadwal = false;
+  String? _errorJadwal;
   Timer? _statusTimer;
 
   @override
@@ -44,15 +49,18 @@ class _KelolaAntrianPengumumanScreenState
     _statusTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (mounted) {
         setState(() {});
-        _muatAntrean();
+        if (!_mutasiJadwal) _muatAntrean();
+        _muatJadwal();
       }
     });
     _muatAntrean();
+    _muatJadwal();
   }
 
   @override
   void dispose() {
     _statusTimer?.cancel();
+    _kuotaController.dispose();
     super.dispose();
   }
 
@@ -315,6 +323,7 @@ class _KelolaAntrianPengumumanScreenState
                     _tabs(),
                     const SizedBox(height: 14),
                     _formSesi(),
+                    _daftarJadwal(),
                     if (pengumumanDikirim ||
                         (timbangan
                             ? antreanTimbang.isNotEmpty
@@ -657,31 +666,246 @@ class _KelolaAntrianPengumumanScreenState
           ),
         ),
         const SizedBox(height: 18),
-        Align(
-          alignment: Alignment.centerRight,
-          child: SizedBox(
-            width: 126,
-            height: 42,
-            child: ElevatedButton(
-              onPressed: _kirimSesi,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: green,
-                foregroundColor: Colors.white,
-                elevation: 3,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+        ValueListenableBuilder<List<AnnouncementData>>(
+          valueListenable: AnnouncementStore.jadwalPengurus,
+          builder: (context, data, _) {
+            final adaJadwal = data.any((j) => j.isTimbangan == timbangan);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (adaJadwal) ...[
+                  const Text(
+                    'Hapus jadwal terbaru terlebih dahulu.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: grey,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: SizedBox(
+                    width: 126,
+                    height: 42,
+                    child: ElevatedButton(
+                      onPressed:
+                          adaJadwal ||
+                              _mutasiJadwal ||
+                              _memuatJadwal ||
+                              _errorJadwal != null
+                          ? null
+                          : _kirimSesi,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: green,
+                        foregroundColor: Colors.white,
+                        disabledBackgroundColor: Colors.grey.shade400,
+                        disabledForegroundColor: Colors.white,
+                        elevation: 3,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'Kirim',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-              child: const Text(
-                'Kirim',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
-              ),
-            ),
-          ),
+              ],
+            );
+          },
         ),
       ],
     ),
   );
+
+  Future<void> _muatJadwal() async {
+    if (!mounted || _memuatJadwal || _mutasiJadwal) return;
+    setState(() => _memuatJadwal = true);
+    String? error;
+    try {
+      error = await AnnouncementStore.loadPengurus();
+    } catch (_) {
+      error = 'Daftar jadwal gagal dimuat.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _memuatJadwal = false;
+          _errorJadwal = error;
+        });
+      }
+    }
+  }
+
+  Widget _daftarJadwal() => ValueListenableBuilder<List<AnnouncementData>>(
+    valueListenable: AnnouncementStore.jadwalPengurus,
+    builder: (context, data, _) {
+      final jadwal = data.where((j) => j.isTimbangan == timbangan).toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_errorJadwal != null)
+            TextButton(
+              onPressed: _memuatJadwal || _mutasiJadwal ? null : _muatJadwal,
+              child: const Text('Gagal memuat jadwal. Coba lagi.'),
+            ),
+          if (_memuatJadwal && jadwal.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: LinearProgressIndicator(color: green),
+            ),
+          for (final j in jadwal) ...[
+            const SizedBox(height: 12),
+            _cardJadwal(j),
+          ],
+        ],
+      );
+    },
+  );
+
+  String _jamCard(String jam) {
+    final value = jam.replaceAll(' WIB', '').trim();
+    if (value.isEmpty) return 'Tidak tersedia';
+    return '$value WIB';
+  }
+
+  Widget _infoJadwal(
+    String label,
+    String value, {
+    Color color = Colors.black87,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: const TextStyle(fontSize: 10, color: grey)),
+      const SizedBox(height: 4),
+      Text(
+        value,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          color: color,
+        ),
+      ),
+    ],
+  );
+
+  Widget _cardJadwal(AnnouncementData jadwal) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: card,
+      borderRadius: BorderRadius.circular(13),
+      boxShadow: const [
+        BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2)),
+      ],
+    ),
+    child: Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: _infoJadwal(
+                'Tanggal Pelaksanaan',
+                _formatTanggal(jadwal.tanggal),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _infoJadwal(
+                'Kuota',
+                '${jadwal.kuota} Warga',
+                color: green,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Hapus jadwal',
+              onPressed: _mutasiJadwal || _memuatJadwal || jadwal.id == null
+                  ? null
+                  : () => _hapusJadwal(jadwal),
+              icon: const Icon(Icons.delete_outline, color: Colors.red),
+            ),
+          ],
+        ),
+        const Divider(height: 20),
+        Row(
+          children: [
+            Expanded(child: _infoJadwal('Waktu Mulai', _jamCard(jadwal.mulai))),
+            Expanded(
+              child: _infoJadwal('Waktu Selesai', _jamCard(jadwal.selesai)),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _hapusJadwal(AnnouncementData jadwal) async {
+    if (_mutasiJadwal || _memuatJadwal) return;
+    setState(() => _mutasiJadwal = true);
+    try {
+      final konfirmasi = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Hapus Jadwal?'),
+          content: Text(
+            'Jadwal ${jadwal.isTimbangan ? 'penimbangan sampah' : 'pencairan dana'} '
+            'tanggal ${_formatTanggal(jadwal.tanggal)} akan dibatalkan. '
+            'Pendaftaran yang masih menunggu juga akan dibatalkan. '
+            'Warga perlu mendaftar ulang pada jadwal baru. Informasikan perubahan melalui WhatsApp.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Hapus'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || konfirmasi != true) return;
+      // Backend memeriksa kuota dan transaksi terkini, bukan data card yang mungkin sudah lama.
+      final error = await AnnouncementStore.hapus(jadwal);
+      if (!mounted) return;
+      if (error != null) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Jadwal Tidak Dapat Dihapus'),
+            content: Text(error),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      setState(() {
+        if (timbangan == jadwal.isTimbangan) pengumumanDikirim = false;
+      });
+      await _muatAntrean();
+      _message('Jadwal berhasil dibatalkan.');
+    } catch (_) {
+      _message(
+        'Gagal memastikan hasil pembatalan. Periksa kembali daftar jadwal.',
+      );
+    } finally {
+      if (mounted) setState(() => _mutasiJadwal = false);
+    }
+  }
 
   Widget _field(String label, Widget child) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -813,24 +1037,48 @@ class _KelolaAntrianPengumumanScreenState
           ),
         ),
         _counter(Icons.remove, () {
-          if (kuotaPencairan > 1) setState(() => kuotaPencairan--);
+          if (kuotaPencairan > 0) _ubahKuotaDana(kuotaPencairan - 1);
         }),
         Container(
+          width: 58,
           margin: const EdgeInsets.symmetric(horizontal: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
             color: panel,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Text(
-            '$kuotaPencairan',
+          child: TextField(
+            controller: _kuotaController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+            decoration: const InputDecoration(
+              isDense: true,
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+            ),
+            onChanged: (value) => setState(() {
+              kuotaPencairan = int.tryParse(value) ?? 0;
+              pengumumanDikirim = false;
+            }),
           ),
         ),
-        _counter(Icons.add, () => setState(() => kuotaPencairan++)),
+        _counter(Icons.add, () => _ubahKuotaDana(kuotaPencairan + 1)),
       ],
     ),
   );
+
+  void _ubahKuotaDana(int value) {
+    if (value < 0) return;
+    setState(() {
+      kuotaPencairan = value;
+      pengumumanDikirim = false;
+      _kuotaController.text = value.toString();
+      _kuotaController.selection = TextSelection.collapsed(
+        offset: _kuotaController.text.length,
+      );
+    });
+  }
 
   Widget _roundIcon(IconData icon) => Container(
     width: 28,
@@ -1157,6 +1405,17 @@ class _KelolaAntrianPengumumanScreenState
   );
 
   Future<void> _kirimSesi() async {
+    if (_mutasiJadwal || _memuatJadwal || _errorJadwal != null) return;
+    if (AnnouncementStore.jadwalPengurus.value.any(
+      (j) => j.isTimbangan == timbangan,
+    )) {
+      _message('Hapus jadwal terbaru terlebih dahulu.');
+      return;
+    }
+    if (!timbangan && kuotaPencairan < 1) {
+      _message('Kuota pencairan minimal 1 warga.');
+      return;
+    }
     final start = _parseTime(mulai);
     final end = _parseTime(selesai);
 
@@ -1186,24 +1445,56 @@ class _KelolaAntrianPengumumanScreenState
       diterbitkanPada: DateTime.now(),
     );
 
-    final error = await AnnouncementStore.publish(pengumuman);
-
-    if (!mounted) return;
-
-    if (error != null) {
-      _message(error);
-      return;
+    setState(() => _mutasiJadwal = true);
+    try {
+      // Periksa ulang daftar dari server sebelum mengirim jadwal baru.
+      final errorMuat = await AnnouncementStore.loadPengurus();
+      if (!mounted) return;
+      setState(() => _errorJadwal = errorMuat);
+      if (errorMuat != null) {
+        _message('Gagal memeriksa jadwal. Coba muat ulang terlebih dahulu.');
+        return;
+      }
+      if (AnnouncementStore.jadwalPengurus.value.any(
+        (j) => j.jenis == pengumuman.jenis,
+      )) {
+        _message('Hapus jadwal terbaru terlebih dahulu.');
+        return;
+      }
+      final error = await AnnouncementStore.publish(pengumuman);
+      if (!mounted) return;
+      if (error != null) {
+        _message(error);
+        return;
+      }
+      setState(() {
+        _errorJadwal = null;
+        pengumumanDikirim =
+            (timbangan == pengumuman.isTimbangan &&
+            tanggal == pengumuman.tanggal &&
+            mulai == pengumuman.mulai &&
+            selesai == pengumuman.selesai &&
+            (timbangan || kuotaPencairan == pengumuman.kuota));
+      });
+      _message(
+        'Pengumuman ${pengumuman.isTimbangan ? 'penimbangan sampah' : 'pencairan dana'} '
+        'berhasil dikirim untuk ${_formatTanggal(pengumuman.tanggal)}, '
+        'pukul ${pengumuman.mulai}–${pengumuman.selesai}.',
+      );
+      await _muatAntrean();
+    } catch (_) {
+      _message(
+        'Gagal memastikan hasil pengiriman. Periksa daftar jadwal sebelum mengirim ulang.',
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _mutasiJadwal = false;
+          _errorJadwal = 'Daftar jadwal perlu diperbarui.';
+        });
+        await _muatJadwal();
+      }
     }
-
-    setState(() {
-      pengumumanDikirim = true;
-    });
-
-    _message(
-      'Pengumuman ${timbangan ? 'penimbangan sampah' : 'pencairan dana'} '
-      'berhasil dikirim untuk ${_formatTanggal(tanggal)}, '
-      'pukul $mulai–$selesai.',
-    );
   }
 
   Future<void> _bukaInputTimbang(Map<String, String> item) async {
