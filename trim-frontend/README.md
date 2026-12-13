@@ -78,7 +78,7 @@ flutter run -d chrome
 ```
 
 Alamat API diatur lewat `--dart-define=API_BASE_URL=...` (dibaca oleh
-`lib/services/api_client.dart`). Tanpa dart-define, alamat default:
+`lib/core/config/api_config.dart`). Tanpa dart-define, alamat default:
 
 | Target | URL |
 |---|---|
@@ -211,26 +211,37 @@ flutter build web --release
 
 ```text
 PBL-TRPL-306/
-├── trim-frontend/
-│   ├── lib/
-│   │   ├── screens/warga/       # beranda, antrean, dompet, katalog, profil
-│   │   ├── screens/pengurus/    # verifikasi, kelola jadwal, katalog, rekap
-│   │   ├── screens/ubs/         # profil & rekap UBS
-│   │   └── services/            # ApiClient & AnnouncementStore
-│   ├── android/ ios/ web/ ...
-│   └── test/
-└── trim-backend/
-    ├── app/Http/Controllers/Api/
-    ├── app/Models/
-    ├── app/Services/SaldoService.php
-    ├── database/migrations/     # hanya personal_access_tokens
-    ├── database/migrations-legacy/
-    ├── database/seeders/
-    └── trimset_final.sql
++- trim-frontend/
+|  +- lib/
+|  |  +- app/                  # MyApp, routes.dart, theme/, widgets/
+|  |  +- core/
+|  |  |  +- config/            # ApiConfig (base URL)
+|  |  |  +- models/            # SampahItem, KategoriSampah, SetoranSampah
+|  |  |  +- network/           # ApiClient, ApiResponse
+|  |  |  +- services/          # LaporanExportService
+|  |  |  +- session/           # SessionStore
+|  |  |  +- stores/            # ProfileStore, AnnouncementStore
+|  |  |  +- utils/             # Formatters, Validators, KategoriSampahStyle
+|  |  |  +- widgets/           # SampahCard, RoleBottomNav, OtpWhatsappDialog, TombolEkspor...
+|  |  +- features/
+|  |  |  +- auth/presentation/     # login, registrasi, lupa sandi, whatsapp gate
+|  |  |  +- warga/presentation/    # beranda, dompet, antrean, katalog, edukasi, profil
+|  |  |  +- pengurus/presentation/ # verifikasi, kelola, antrian, rekap, katalog, profil
+|  |  |  +- ubs/presentation/      # profil & rekap UBS
+|  |  +- main.dart
+|  +- android/ ios/ web/ ...
+|  +- test/
++- trim-backend/
+   +- app/Http/Controllers/Api/
+   +- app/Models/
+   +- app/Services/SaldoService.php
+   +- database/migrations/     # hanya personal_access_tokens
+   +- database/migrations-legacy/
+   +- database/seeders/
+   +- trimset_final.sql
 ```
 
 ---
-
 ## Anggota
 
 1. Maisha Adila Zahra — 4342501045
