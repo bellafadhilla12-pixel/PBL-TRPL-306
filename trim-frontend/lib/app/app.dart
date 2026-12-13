@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../screens/warga/login_warga_screen.dart';
+import 'package:trim_pbl306/features/auth/presentation/login_warga_screen.dart';
 import 'theme/app_theme.dart';
 
 class NoStretchScrollBehavior extends MaterialScrollBehavior {
