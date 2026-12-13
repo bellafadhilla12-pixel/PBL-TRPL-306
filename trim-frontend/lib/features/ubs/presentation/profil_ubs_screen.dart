@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/routes.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
 import 'package:trim_pbl306/core/widgets/otp_whatsapp_dialog.dart';
-import 'package:trim_pbl306/features/auth/presentation/login_warga_screen.dart';
 import 'package:trim_pbl306/features/ubs/presentation/rekap_ubs_screen.dart';
 
 class ProfileUbs extends StatefulWidget {
@@ -296,13 +296,7 @@ class _ProfileUbsState extends State<ProfileUbs> {
                         ApiClient.clearSession();
 
                         if (!mounted) return;
-                        Navigator.pushAndRemoveUntil(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => const LoginScreenWarga(),
-                          ),
-                          (route) => false,
-                        );
+                        AppNavigator.keLogin(context);
                       },
                       icon: const Icon(Icons.check, size: 14),
                       label: const Text(
@@ -949,4 +943,5 @@ class _ProfileUbsState extends State<ProfileUbs> {
     );
   }
 }
+
 

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/routes.dart';
 import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
 import 'package:flutter/services.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
 import 'package:trim_pbl306/core/stores/profile_store.dart';
 import 'package:trim_pbl306/core/widgets/otp_whatsapp_dialog.dart';
-import 'package:trim_pbl306/features/auth/presentation/login_warga_screen.dart';
 
 class ProfilWargaScreen extends StatefulWidget {
   const ProfilWargaScreen({super.key});
@@ -137,11 +137,7 @@ class _ProfilWargaScreenState extends State<ProfilWargaScreen> {
     ApiClient.clearSession();
 
     if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const LoginScreenWarga()),
-      (route) => false,
-    );
+    AppNavigator.keLogin(context);
   }
 
   void _konfirmasiLogout(ProfilWarga profil) {
@@ -1193,4 +1189,5 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
     );
   }
 }
+
 

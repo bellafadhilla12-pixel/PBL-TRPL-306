@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/routes.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
 import 'package:trim_pbl306/core/stores/profile_store.dart';
@@ -304,13 +305,7 @@ static const Color background =
 
                         IconButton(
                         onPressed: () {
-                          Navigator.pushReplacement(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  const LoginScreenWarga(),
-                            ),
-                          );
+                          Navigator.pushReplacementNamed(context, AppRoutes.login);
                         },
                         icon: const Icon(
                           Icons.logout,
@@ -902,13 +897,7 @@ static const Color background =
 
                 GestureDetector(
                   onTap: () {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) =>
-                            const LoginScreenWarga(),
-                      ),
-                    );
+                    Navigator.pushReplacementNamed(context, AppRoutes.login);
                   },
                   child: const Center(
                     child: Text(
@@ -930,3 +919,4 @@ static const Color background =
     );
   }
 }
+

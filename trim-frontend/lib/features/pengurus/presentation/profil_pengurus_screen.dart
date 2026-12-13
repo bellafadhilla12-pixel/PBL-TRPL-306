@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/routes.dart';
 import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
 import 'package:trim_pbl306/core/utils/formatters.dart';
 
@@ -7,7 +8,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
 import 'package:trim_pbl306/core/widgets/otp_whatsapp_dialog.dart';
-import 'package:trim_pbl306/features/auth/presentation/login_warga_screen.dart';
 
 class ProfilPengurusScreen extends StatefulWidget {
   const ProfilPengurusScreen({super.key});
@@ -327,11 +327,7 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
     ApiClient.clearSession();
 
     if (!context.mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (context) => const LoginScreenWarga()),
-      (route) => false,
-    );
+    AppNavigator.keLogin(context);
   }
 
   void _konfirmasiLogout(BuildContext context) {
@@ -1161,5 +1157,6 @@ class _KinerjaCard extends StatelessWidget {
     );
   }
 }
+
 
 

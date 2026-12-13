@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:trim_pbl306/features/auth/presentation/login_warga_screen.dart';
+import 'routes.dart';
 import 'theme/app_theme.dart';
 
 class NoStretchScrollBehavior extends MaterialScrollBehavior {
@@ -31,7 +31,8 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       scrollBehavior: const NoStretchScrollBehavior(),
       theme: AppTheme.light,
-      home: const LoginScreenWarga(),
+      initialRoute: AppRoutes.login,
+      routes: AppRoutes.table,
     );
   }
 }

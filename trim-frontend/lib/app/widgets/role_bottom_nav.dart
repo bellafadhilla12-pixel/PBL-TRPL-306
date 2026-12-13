@@ -1,13 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/routes.dart';
 import 'package:trim_pbl306/app/theme/app_colors.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/kelola_antrian_pengumuman_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/kelola_gabungan_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/profil_pengurus_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/rekap_gabungan_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/verifikasi_warga_screen.dart';
-import 'package:trim_pbl306/features/warga/presentation/beranda_warga_screen.dart';
-import 'package:trim_pbl306/features/warga/presentation/dompet_warga_screen.dart';
-import 'package:trim_pbl306/features/warga/presentation/profil_warga_screen.dart';
 
 /// Bottom navigation bersama untuk role warga dan pengurus.
 ///
@@ -60,6 +53,20 @@ class RoleBottomNav extends StatelessWidget {
     ),
   ];
 
+  static const _wargaRoutes = [
+    AppRoutes.berandaWarga,
+    AppRoutes.dompetWarga,
+    AppRoutes.profilWarga,
+  ];
+
+  static const _pengurusRoutes = [
+    AppRoutes.verifikasiPengurus,
+    AppRoutes.kelolaPengurus,
+    AppRoutes.antrianPengurus,
+    AppRoutes.rekapPengurus,
+    AppRoutes.profilPengurus,
+  ];
+
   @override
   Widget build(BuildContext context) {
     return BottomNavigationBar(
@@ -79,27 +86,9 @@ class RoleBottomNav extends StatelessWidget {
   void _onTap(BuildContext context, int index) {
     if (index == currentIndex) return;
 
-    final Widget? tujuan = _pengurus
-        ? switch (index) {
-            0 => const VerifikasiWargaScreen(),
-            1 => const KelolaGabunganScreen(),
-            2 => const KelolaAntrianPengumumanScreen(),
-            3 => const RekapGabunganScreen(),
-            4 => const ProfilPengurusScreen(),
-            _ => null,
-          }
-        : switch (index) {
-            0 => const BerandaWargaScreen(),
-            1 => const DompetPage(),
-            2 => const ProfilWargaScreen(),
-            _ => null,
-          };
+    final routes = _pengurus ? _pengurusRoutes : _wargaRoutes;
+    if (index < 0 || index >= routes.length) return;
 
-    if (tujuan == null) return;
-
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => tujuan),
-    );
+    Navigator.pushReplacementNamed(context, routes[index]);
   }
 }

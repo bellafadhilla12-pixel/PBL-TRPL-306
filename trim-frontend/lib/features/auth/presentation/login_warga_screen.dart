@@ -1,15 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/routes.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
 import 'package:trim_pbl306/core/stores/profile_store.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/verifikasi_warga_screen.dart';
-import 'package:trim_pbl306/features/ubs/presentation/profil_ubs_screen.dart';
-import 'package:trim_pbl306/features/warga/presentation/beranda_warga_screen.dart';
 import 'package:trim_pbl306/features/auth/presentation/lupa_sandi_screen.dart';
 import 'package:trim_pbl306/features/auth/presentation/registrasi_warga_screen.dart';
-import 'package:trim_pbl306/features/auth/presentation/whatsapp_gate_screen.dart';
 
 class LoginScreenWarga extends StatefulWidget {
   const LoginScreenWarga({
@@ -130,34 +127,11 @@ class _LoginScreenWargaState extends State<LoginScreenWarga> {
             res.body['whatsapp_group_joined'] == true ||
             ProfileStore.value?.whatsappGroupJoined == true;
 
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => sudahGabung
-                ? const BerandaWargaScreen()
-                : const WhatsAppGatePage(),
-          ),
-        );
+        AppNavigator.keBerandaWarga(context, joined: sudahGabung);
         return;
       }
 
-      switch (role) {
-        case 'pengurus':
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const VerifikasiWargaScreen()),
-          );
-        case 'ubs':
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const ProfileUbs()),
-          );
-        default:
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const WhatsAppGatePage()),
-          );
-      }
+      AppNavigator.berdasarkanRole(context, role);
     } catch (_) {
       if (mounted) {
         _showMessage(
@@ -616,3 +590,4 @@ class _StatusVerifikasiDialogState extends State<_StatusVerifikasiDialog> {
     );
   }
 }
+
