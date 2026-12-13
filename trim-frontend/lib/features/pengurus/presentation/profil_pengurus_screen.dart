@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
 import 'package:trim_pbl306/core/utils/formatters.dart';
 
 import 'package:flutter/services.dart';
@@ -6,11 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
 import 'package:trim_pbl306/core/widgets/otp_whatsapp_dialog.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/rekap_gabungan_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/kelola_gabungan_screen.dart';
 import 'package:trim_pbl306/features/auth/presentation/login_warga_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/verifikasi_warga_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/kelola_antrian_pengumuman_screen.dart';
 
 class ProfilPengurusScreen extends StatefulWidget {
   const ProfilPengurusScreen({super.key});
@@ -1089,57 +1086,7 @@ class _ProfilPengurusScreenState extends State<ProfilPengurusScreen> {
 
   // ====== BOTTOM NAV ======
   Widget _bottomNav(BuildContext context) {
-    return BottomNavigationBar(
-      type: BottomNavigationBarType.fixed,
-      currentIndex: 4,
-      selectedItemColor: darkGreen,
-      unselectedItemColor: Colors.black45,
-      selectedFontSize: 9.5,
-      unselectedFontSize: 9.5,
-      selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
-      onTap: (index) {
-        if (index == 4) return;
-
-        late final Widget tujuan;
-        switch (index) {
-          case 0:
-            tujuan = const VerifikasiWargaScreen();
-            break;
-          case 1:
-            tujuan = const KelolaGabunganScreen();
-            break;
-          case 2:
-            tujuan = const KelolaAntrianPengumumanScreen();
-            break;
-          default:
-            tujuan = const RekapGabunganScreen();
-        }
-
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (context) => tujuan),
-        );
-      },
-      items: const [
-        BottomNavigationBarItem(
-          icon: Icon(Icons.check_circle_outline),
-          label: 'Verifikasi',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.assignment_outlined),
-          label: 'Kelola',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.groups_outlined),
-          label: 'Antrian Warga',
-        ),
-        BottomNavigationBarItem(icon: Icon(Icons.bar_chart), label: 'Rekap'),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.person_outline),
-          label: 'Pengurus',
-        ),
-      ],
-    );
+    return RoleBottomNav.pengurus(currentIndex: 4);
   }
 }
 
@@ -1214,4 +1161,5 @@ class _KinerjaCard extends StatelessWidget {
     );
   }
 }
+
 

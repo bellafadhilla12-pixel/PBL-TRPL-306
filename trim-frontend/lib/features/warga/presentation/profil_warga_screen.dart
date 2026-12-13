@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
 import 'package:flutter/services.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
 import 'package:trim_pbl306/core/stores/profile_store.dart';
 import 'package:trim_pbl306/core/widgets/otp_whatsapp_dialog.dart';
 import 'package:trim_pbl306/features/auth/presentation/login_warga_screen.dart';
-import 'package:trim_pbl306/features/warga/presentation/dompet_warga_screen.dart' show DompetPage;
-import 'package:trim_pbl306/features/warga/presentation/beranda_warga_screen.dart';
 
 class ProfilWargaScreen extends StatefulWidget {
   const ProfilWargaScreen({super.key});
@@ -931,42 +930,7 @@ class _ProfilWargaScreenState extends State<ProfilWargaScreen> {
   );
 
   Widget _bottomNav(BuildContext context) {
-    return BottomNavigationBar(
-      currentIndex: 2,
-      selectedItemColor: const Color(0xFF0F6E56),
-      unselectedItemColor: Colors.black45,
-      type: BottomNavigationBarType.fixed,
-      selectedFontSize: 9.5,
-      unselectedFontSize: 9.5,
-      selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
-      onTap: (index) {
-        if (index == 0) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const BerandaWargaScreen()),
-          );
-        } else if (index == 1) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const DompetPage()),
-          );
-        }
-      },
-      items: const [
-        BottomNavigationBarItem(
-          icon: Icon(Icons.home_outlined),
-          label: 'Beranda',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.account_balance_wallet_outlined),
-          label: 'Dompet',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.person_outline),
-          label: 'Warga',
-        ),
-      ],
-    );
+    return RoleBottomNav.warga(currentIndex: 2);
   }
 }
 
@@ -1229,3 +1193,4 @@ class _GantiNomorDialogState extends State<_GantiNomorDialog> {
     );
   }
 }
+

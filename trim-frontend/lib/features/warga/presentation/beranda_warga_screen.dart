@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
 import 'package:trim_pbl306/core/utils/formatters.dart';
 
 import 'package:flutter/services.dart';
 
 import 'package:trim_pbl306/features/warga/presentation/profil_warga_screen.dart';
-import 'package:trim_pbl306/features/warga/presentation/dompet_warga_screen.dart' show DompetPage;
 import 'package:trim_pbl306/features/warga/presentation/antrean_timbang_screen.dart';
 import 'package:trim_pbl306/features/warga/presentation/edukasi_warga_screen.dart';
 import 'package:trim_pbl306/features/warga/presentation/katalog_harga_screen.dart';
@@ -40,7 +40,7 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
   List<Map<String, dynamic>> _pengumumanTeks = [];
   bool _memuatPengumumanTeks = false;
 
-  int _selectedNavIndex = 0;
+  final int _selectedNavIndex = 0;
 
   static const Color darkGreen = Color(0xFF0F6E56);
 
@@ -1126,49 +1126,7 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
   // =====================================================
 
   Widget _buildBottomNav() {
-    return BottomNavigationBar(
-      type: BottomNavigationBarType.fixed,
-      currentIndex: _selectedNavIndex,
-
-      // Background mengikuti warna default footer pengurus
-      selectedItemColor: const Color(0xFF0F6E56),
-      unselectedItemColor: Colors.black45,
-
-      selectedFontSize: 9.5,
-      unselectedFontSize: 9.5,
-      selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
-
-      onTap: (index) {
-        if (index == 0) {
-          setState(() => _selectedNavIndex = 0);
-        } else if (index == 1) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => DompetPage()),
-          );
-        } else if (index == 2) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => const ProfilWargaScreen()),
-          );
-        }
-      },
-
-      items: const [
-        BottomNavigationBarItem(
-          icon: Icon(Icons.home_outlined),
-          label: 'Beranda',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.account_balance_wallet_outlined),
-          label: 'Dompet',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.person_outline),
-          label: 'Warga',
-        ),
-      ],
-    );
+    return RoleBottomNav.warga(currentIndex: _selectedNavIndex);
   }
 }
 
@@ -1768,3 +1726,5 @@ class _PencairanDialogState extends State<_PencairanDialog> {
     );
   }
 }
+
+

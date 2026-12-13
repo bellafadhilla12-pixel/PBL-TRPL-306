@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
 import 'package:trim_pbl306/core/utils/formatters.dart';
 
 
 import 'package:trim_pbl306/core/network/api_client.dart';
 import 'package:trim_pbl306/core/services/laporan_export_service.dart';
 import 'package:trim_pbl306/core/widgets/tombol_ekspor.dart';
-import 'package:trim_pbl306/features/warga/presentation/beranda_warga_screen.dart';
 import 'package:trim_pbl306/features/warga/presentation/profil_warga_screen.dart';
 
 class DompetPage extends StatefulWidget {
@@ -990,42 +990,7 @@ class _DompetPageState extends State<DompetPage> {
 
   // ====== BOTTOM NAV ======
   Widget _bottomNav(BuildContext context) {
-    return BottomNavigationBar(
-      currentIndex: 1,
-      selectedItemColor: darkGreen,
-      unselectedItemColor: Colors.black45,
-      type: BottomNavigationBarType.fixed,
-      selectedFontSize: 9.5,
-      unselectedFontSize: 9.5,
-      selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
-      onTap: (index) {
-        if (index == 0) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => const BerandaWargaScreen()),
-          );
-        } else if (index == 2) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (context) => const ProfilWargaScreen()),
-          );
-        }
-      },
-      items: const [
-        BottomNavigationBarItem(
-          icon: Icon(Icons.home_outlined),
-          label: 'Beranda',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.account_balance_wallet_outlined),
-          label: 'Dompet',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.person_outline),
-          label: 'Warga',
-        ),
-      ],
-    );
+    return RoleBottomNav.warga(currentIndex: 1);
   }
 }
 
@@ -1109,3 +1074,4 @@ String _bulanLabel(DateTime? tanggal) {
   if (tanggal == null) return '';
   return '${_namaBulanPanjang[tanggal.month - 1]} ${tanggal.year}';
 }
+

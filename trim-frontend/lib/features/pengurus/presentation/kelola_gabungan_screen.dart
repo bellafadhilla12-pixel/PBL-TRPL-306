@@ -1,17 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
 
 import 'package:trim_pbl306/features/pengurus/presentation/katalog_pengurus_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/verifikasi_warga_screen.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/kelola_edukasi_screen.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/kelola_pengumuman_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/kelola_antrian_pengumuman_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/rekap_gabungan_screen.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/profil_pengurus_screen.dart';
 
 const Color _hijauKelola = Color(0xFF0D735B);
 const Color _mintKelola = Color(0xFF59CBA9);
 const Color _creamKelola = Color(0xFFF0F0E8);
-const Color _hijauNav = Color(0xFF0F6E56); // sama dengan footer Verifikasi
 
 class KelolaGabunganScreen extends StatefulWidget {
   const KelolaGabunganScreen({super.key});
@@ -175,60 +172,7 @@ class _KelolaGabunganScreenState extends State<KelolaGabunganScreen> {
   // ====== FOOTER ======
   // ====== FOOTER ======
   Widget _buildBottomNav() {
-    return BottomNavigationBar(
-      type: BottomNavigationBarType.fixed,
-      currentIndex: 1,
-      selectedItemColor: _hijauNav,
-      unselectedItemColor: Colors.black45,
-      selectedFontSize: 9.5,
-      unselectedFontSize: 9.5,
-      selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
-      onTap: (index) {
-        if (index == 1) return; // sudah di halaman Kelola
-
-        late final Widget tujuan;
-
-        switch (index) {
-          case 0:
-            tujuan = const VerifikasiWargaScreen();
-            break;
-          case 2:
-            tujuan = const KelolaAntrianPengumumanScreen();
-            break;
-          case 3:
-            tujuan = const RekapGabunganScreen();
-            break;
-          case 4:
-            tujuan = const ProfilPengurusScreen();
-            break;
-          default:
-            return;
-        }
-
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => tujuan),
-        );
-      },
-      items: const [
-        BottomNavigationBarItem(
-          icon: Icon(Icons.check_circle_outline),
-          label: 'Verifikasi',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.assignment_outlined),
-          label: 'Kelola',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.groups_outlined),
-          label: 'Antrian Warga',
-        ),
-        BottomNavigationBarItem(icon: Icon(Icons.bar_chart), label: 'Rekap'),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.person_outline),
-          label: 'Pengurus',
-        ),
-      ],
-    );
+    return RoleBottomNav.pengurus(currentIndex: 1);
   }
 }
+

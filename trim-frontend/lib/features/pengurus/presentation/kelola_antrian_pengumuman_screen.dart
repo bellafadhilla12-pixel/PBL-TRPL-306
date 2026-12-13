@@ -3,13 +3,11 @@ import 'package:trim_pbl306/core/utils/formatters.dart';
 
 
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
 
-import 'package:trim_pbl306/features/pengurus/presentation/rekap_gabungan_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/verifikasi_warga_screen.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/profil_pengurus_screen.dart';
 import 'package:trim_pbl306/core/stores/announcement_store.dart';
 import 'package:trim_pbl306/core/network/api_client.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/kelola_gabungan_screen.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/input_timbang_screen.dart';
 
 class KelolaAntrianPengumumanScreen extends StatefulWidget {
@@ -1080,67 +1078,9 @@ class _KelolaAntrianPengumumanScreenState
     ),
   );
 
-  Widget _bottomNav() => BottomNavigationBar(
-    currentIndex: 2,
-    type: BottomNavigationBarType.fixed,
-    selectedItemColor: const Color(0xFF0F6E56),
-    unselectedItemColor: Colors.black45,
-    selectedFontSize: 9.5,
-    unselectedFontSize: 9.5,
-    selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
-    items: const [
-      BottomNavigationBarItem(
-        icon: Icon(Icons.check_circle_outline),
-        label: 'Verifikasi',
-      ),
-      BottomNavigationBarItem(
-        icon: Icon(Icons.assignment_outlined),
-        label: 'Kelola',
-      ),
-      BottomNavigationBarItem(
-        icon: Icon(Icons.groups_outlined),
-        label: 'Antrian Warga',
-      ),
-      BottomNavigationBarItem(icon: Icon(Icons.bar_chart), label: 'Rekap'),
-      BottomNavigationBarItem(
-        icon: Icon(Icons.person_outline),
-        label: 'Pengurus',
-      ),
-    ],
-    onTap: (i) {
-      Widget? tujuan;
-
-      switch (i) {
-        case 0:
-          tujuan = const VerifikasiWargaScreen();
-          break;
-
-        case 1:
-          tujuan = const KelolaGabunganScreen();
-          break;
-
-        case 2:
-          return;
-
-        case 3:
-          tujuan = const RekapGabunganScreen();
-          break;
-
-        case 4:
-          tujuan = const ProfilPengurusScreen();
-          break;
-
-        default:
-          _message('Menu ini belum dihubungkan.');
-          return;
-      }
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => tujuan!),
-      );
-    },
-  );
+  Widget _bottomNav() {
+    return RoleBottomNav.pengurus(currentIndex: 2);
+  }
 
   Future<void> _kirimSesi() async {
     final start = _parseTime(mulai);
@@ -1296,3 +1236,4 @@ class _KelolaAntrianPengumumanScreenState
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 }
+

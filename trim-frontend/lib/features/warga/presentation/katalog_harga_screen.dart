@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:trim_pbl306/core/models/sampah_item.dart';
 import 'package:trim_pbl306/core/network/api_client.dart';
 import 'package:trim_pbl306/core/utils/kategori_sampah_style.dart';
+import 'package:trim_pbl306/core/widgets/sampah_card.dart';
 
 // ====== MODEL DATA ======
 const _hijau = Color(0xFF0F6E56);
 const _bg = Color(0xFFF4F1E8);
-const _merah = Color(0xFFD32F2F);
 
 // ====== DATA ======
 const List<SampahItem> daftarSampah = [];
@@ -127,11 +127,11 @@ class _KatalogPageState extends State<KatalogPage> {
 
                 return <Widget>[
                   _kategoriHeader(kategori, items.length),
-                  ...items.map((s) => SampahCard(item: s)),
+                  ...items.map((s) => SampahCard.warga(item: s)),
                 ];
               })
             else
-              ...hasil.map((s) => SampahCard(item: s)),
+              ...hasil.map((s) => SampahCard.warga(item: s)),
           ],
         ),
       ),
@@ -337,166 +337,4 @@ class _KatalogPageState extends State<KatalogPage> {
 }
 
 // ====== KARTU ITEM ======
-class SampahCard extends StatelessWidget {
-  final SampahItem item;
-  const SampahCard({super.key, required this.item});
-
-  @override
-  Widget build(BuildContext context) {
-    final warna = KategoriSampahStyle.warna(item.kategori);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: item.berbahaya ? Border.all(color: _merah, width: 1.2) : null,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Kode
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: warna.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  item.kode,
-                  style: TextStyle(fontWeight: FontWeight.bold, color: warna),
-                ),
-              ),
-              const SizedBox(width: 10),
-
-              // Kategori + nama
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'KATEGORI ${KategoriSampahStyle.label(item.kategori)}',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: warna,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      item.nama,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-
-              // Harga (+ badge B3 di sampingnya) dan badge
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (item.berbahaya) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _merah,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: const Text(
-                            'B3 BERBAHAYA',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFE0A3),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          item.harga,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      item.badge,
-                      style: const TextStyle(fontSize: 9),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-
-          // Catatan pemilahan (merah pekat + teks putih untuk limbah B3)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: item.berbahaya ? _merah : const Color(0xFFEFEFEF),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              'Catatan Pemilahan: ${item.catatan}',
-              style: TextStyle(
-                fontSize: 11,
-                color: item.berbahaya ? Colors.white : Colors.black54,
-                fontWeight: item.berbahaya
-                    ? FontWeight.bold
-                    : FontWeight.normal,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 

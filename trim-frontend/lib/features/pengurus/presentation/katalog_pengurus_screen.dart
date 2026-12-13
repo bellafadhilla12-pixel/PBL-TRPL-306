@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
 
 import 'package:trim_pbl306/core/models/sampah_item.dart';
 import 'package:trim_pbl306/core/network/api_client.dart';
 import 'package:trim_pbl306/core/utils/kategori_sampah_style.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/rekap_gabungan_screen.dart';
+import 'package:trim_pbl306/core/widgets/sampah_card.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/kelola_gabungan_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/verifikasi_warga_screen.dart';
-import 'package:trim_pbl306/features/pengurus/presentation/kelola_antrian_pengumuman_screen.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/profil_pengurus_screen.dart';
 
 // ====== MODEL DATA ======
@@ -394,7 +393,7 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
     );
   }
 
-  Widget _kartuSampah(SampahItem s) => SampahCard(
+  Widget _kartuSampah(SampahItem s) => SampahCard.pengurus(
     key: ValueKey(s.kode),
     item: s,
     onEdit: () => _dialogSampah(index: _daftar.indexOf(s)),
@@ -936,259 +935,10 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
 
   // ====== BOTTOM NAVIGATION PENGURUS ======
   Widget _buildBottomNav() {
-    return BottomNavigationBar(
-      type: BottomNavigationBarType.fixed,
-      currentIndex: 1,
-      backgroundColor: Colors.white,
-      selectedItemColor: _hijau,
-      unselectedItemColor: Colors.black45,
-      selectedFontSize: 9.5,
-      unselectedFontSize: 9.5,
-      selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
-      onTap: (index) {
-        // Menu Kelola selalu membuka halaman gabungan.
-        if (index == 1) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const KelolaGabunganScreen()),
-          );
-          return;
-        }
-
-        late final Widget tujuan;
-
-        switch (index) {
-          case 0:
-            tujuan = const VerifikasiWargaScreen();
-            break;
-          case 2:
-            tujuan = const KelolaAntrianPengumumanScreen();
-            break;
-          case 3:
-            tujuan = const RekapGabunganScreen();
-            break;
-          case 4:
-            tujuan = const ProfilPengurusScreen();
-            break;
-          default:
-            return;
-        }
-
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => tujuan),
-        );
-      },
-      items: const [
-        BottomNavigationBarItem(
-          icon: Icon(Icons.check_circle_outline),
-          label: 'Verifikasi',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.assignment_outlined),
-          label: 'Kelola',
-        ),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.groups_outlined),
-          label: 'Antrian Warga',
-        ),
-        BottomNavigationBarItem(icon: Icon(Icons.bar_chart), label: 'Rekap'),
-        BottomNavigationBarItem(
-          icon: Icon(Icons.person_outline),
-          label: 'Pengurus',
-        ),
-      ],
-    );
+    return RoleBottomNav.pengurus(currentIndex: 1);
   }
 }
 
 // ====== KARTU ITEM SAMPAH ======
-class SampahCard extends StatelessWidget {
-  final SampahItem item;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
 
-  const SampahCard({
-    super.key,
-    required this.item,
-    required this.onEdit,
-    required this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final warna = KategoriSampahStyle.warna(item.kategori);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: item.berbahaya ? Border.all(color: _merah, width: 1.2) : null,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: warna.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  item.kode,
-                  style: TextStyle(fontWeight: FontWeight.bold, color: warna),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'KATEGORI ${item.kategori}',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: warna,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      item.nama,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: 'Edit katalog',
-                    onPressed: onEdit,
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(
-                      Icons.edit_outlined,
-                      color: _hijau,
-                      size: 21,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Hapus katalog',
-                    onPressed: onDelete,
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      color: _merah,
-                      size: 21,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              if (item.berbahaya) ...[
-                Container(
-                  key: const ValueKey('badge-b3'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _merah,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Text(
-                    'B3 BERBAHAYA',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(key: ValueKey('gap-b3'), width: 6),
-              ],
-              Expanded(
-                key: const ValueKey('badge-kategori'),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade200,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      item.badge,
-                      style: const TextStyle(fontSize: 9),
-                    ),
-                  ),
-                ),
-              ),
-              Container(
-                key: const ValueKey('harga'),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFE0A3),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  item.harga,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: item.berbahaya ? _merah : const Color(0xFFEFEFEF),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              'Catatan Pemilahan: ${item.catatan}',
-              style: TextStyle(
-                fontSize: 11,
-                color: item.berbahaya ? Colors.white : Colors.black54,
-                fontWeight: item.berbahaya
-                    ? FontWeight.bold
-                    : FontWeight.normal,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
