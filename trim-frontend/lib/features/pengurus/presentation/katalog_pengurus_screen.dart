@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:trim_pbl306/core/models/sampah_item.dart';
 import 'package:trim_pbl306/core/network/api_client.dart';
+import 'package:trim_pbl306/core/utils/kategori_sampah_style.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/rekap_gabungan_screen.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/kelola_gabungan_screen.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/verifikasi_warga_screen.dart';
@@ -8,139 +10,9 @@ import 'package:trim_pbl306/features/pengurus/presentation/kelola_antrian_pengum
 import 'package:trim_pbl306/features/pengurus/presentation/profil_pengurus_screen.dart';
 
 // ====== MODEL DATA ======
-class SampahItem {
-  final int? id;
-  final String kode;
-  final String kategori;
-  final String nama;
-  final String harga;
-  final String badge;
-  final String catatan;
-  final bool berbahaya;
-
-  const SampahItem({
-    this.id,
-    required this.kode,
-    required this.kategori,
-    required this.nama,
-    required this.harga,
-    required this.badge,
-    required this.catatan,
-    this.berbahaya = false,
-  });
-
-  SampahItem copyWith({
-    int? id,
-    String? kode,
-    String? kategori,
-    String? nama,
-    String? harga,
-    String? badge,
-    String? catatan,
-    bool? berbahaya,
-  }) {
-    return SampahItem(
-      id: id ?? this.id,
-      kode: kode ?? this.kode,
-      kategori: kategori ?? this.kategori,
-      nama: nama ?? this.nama,
-      harga: harga ?? this.harga,
-      badge: badge ?? this.badge,
-      catatan: catatan ?? this.catatan,
-      berbahaya: berbahaya ?? this.berbahaya,
-    );
-  }
-}
-
 const _hijau = Color(0xFF0F6E56);
 const _bg = Color(0xFFF4F1E8);
 const _merah = Color(0xFFD32F2F);
-
-Color _warnaKategori(String k) {
-  switch (k.toUpperCase()) {
-    case 'LOGAM':
-      return const Color(0xFFE6A23C);
-    case 'KERTAS/KARDUS':
-      return const Color(0xFF7CB342);
-    case 'LAINNYA':
-      return const Color(0xFFF57C00);
-    case 'LIMBAH':
-      return _merah;
-    default:
-      return _hijau;
-  }
-}
-
-// Urutan kelompok besar, sama dengan katalog warga.
-const _urutanKategori = [
-  'PLASTIK',
-  'LOGAM',
-  'KERTAS/KARDUS',
-  'LIMBAH',
-  'LAINNYA',
-];
-
-String _labelKategori(String kategori) {
-  switch (kategori) {
-    case 'PLASTIK':
-      return 'Plastik';
-    case 'LOGAM':
-      return 'Logam';
-    case 'KERTAS/KARDUS':
-      return 'Kertas & Kardus';
-    case 'LIMBAH':
-      return 'Limbah';
-    default:
-      return 'Lainnya';
-  }
-}
-
-int _indeksKategori(String kategori) {
-  final index = _urutanKategori.indexOf(kategori);
-  return index == -1 ? _urutanKategori.length : index;
-}
-
-/// Cadangan bila backend lama belum mengirim field `kelompok`.
-String _kelompokDariNama(String nama) {
-  final n = nama.toLowerCase();
-
-  bool ada(List<String> kata) => kata.any(n.contains);
-
-  if (ada(['aki', 'minyak', 'jelantah', 'limbah', 'oli', 'b3'])) {
-    return 'LIMBAH';
-  }
-  if (ada([
-    'kaleng',
-    'besi',
-    'alma',
-    'aluminium',
-    'logam',
-    'tembaga',
-    'kuningan',
-    'seng',
-  ])) {
-    return 'LOGAM';
-  }
-  if (ada(['karton', 'kardus', 'buku', 'hvs', 'kertas', 'koran', 'duplek'])) {
-    return 'KERTAS/KARDUS';
-  }
-  if (ada([
-    'plastik',
-    'gelas',
-    'cup',
-    'botol',
-    'ember',
-    'tutup',
-    'kresek',
-    'kaset',
-    'hdpe',
-    'asoy',
-  ])) {
-    return 'PLASTIK';
-  }
-
-  return 'LAINNYA';
-}
 
 // ====== DATA KATALOG AWAL ======
 final List<SampahItem> katalogAwal = [];
@@ -193,7 +65,7 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
         final items = katalogRes.dataList.map((m) {
           final nama = m['nama_sampah']?.toString() ?? '-';
           final kelompok =
-              (m['kelompok']?.toString() ?? _kelompokDariNama(nama))
+              (m['kelompok']?.toString() ?? KategoriSampahStyle.dariNama(nama))
                   .toUpperCase();
           return SampahItem(
             id: (m['id'] as num?)?.toInt(),
@@ -201,22 +73,22 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
             kategori: kelompok,
             nama: nama,
             harga: m['harga']?.toString() ?? '-',
-            badge: m['kelompok_label']?.toString() ?? _labelKategori(kelompok),
+            badge: m['kelompok_label']?.toString() ?? KategoriSampahStyle.label(kelompok),
             catatan: m['deskripsi']?.toString() ?? '',
             berbahaya: kelompok == 'LIMBAH',
           );
         }).toList();
 
         items.sort((a, b) {
-          final banding = _indeksKategori(a.kategori)
-              .compareTo(_indeksKategori(b.kategori));
+          final banding = KategoriSampahStyle.indeks(a.kategori)
+              .compareTo(KategoriSampahStyle.indeks(b.kategori));
           if (banding != 0) return banding;
           return a.nama.toLowerCase().compareTo(b.nama.toLowerCase());
         });
 
         setState(() {
           _daftar = items;
-          if (_filter != 'Semua' && !_urutanKategori.contains(_filter)) {
+          if (_filter != 'Semua' && !KategoriSampahStyle.urutan.contains(_filter)) {
             _filter = 'Semua';
           }
         });
@@ -292,7 +164,7 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
             ),
           )
         else if (_filter == 'Semua')
-          ..._urutanKategori.expand<Widget>((kategori) {
+          ...KategoriSampahStyle.urutan.expand<Widget>((kategori) {
             final items = hasil.where((s) => s.kategori == kategori).toList();
             if (items.isEmpty) return const <Widget>[];
 
@@ -493,14 +365,14 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
 
   // ====== FILTER KATEGORI ======
   Widget _filterChips() {
-    const filters = ['Semua', ..._urutanKategori];
+    const filters = ['Semua', ...KategoriSampahStyle.urutan];
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: filters.map((f) {
           final aktif = _filter == f;
-          final label = f == 'Semua' ? 'Semua' : _labelKategori(f);
+          final label = f == 'Semua' ? 'Semua' : KategoriSampahStyle.label(f);
 
           return Padding(
             padding: const EdgeInsets.only(right: 8),
@@ -530,7 +402,7 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
   );
 
   Widget _kategoriHeader(String kategori, int jumlah) {
-    final warna = _warnaKategori(kategori);
+    final warna = KategoriSampahStyle.warna(kategori);
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 8),
       child: Row(
@@ -542,7 +414,7 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
           ),
           const SizedBox(width: 8),
           Text(
-            _labelKategori(kategori),
+            KategoriSampahStyle.label(kategori),
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
@@ -724,7 +596,7 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
       await _muatKatalog();
       if (!mounted) return;
 
-      if (_filter != 'Semua' && !_urutanKategori.contains(_filter)) {
+      if (_filter != 'Semua' && !KategoriSampahStyle.urutan.contains(_filter)) {
         setState(() => _filter = 'Semua');
       }
 
@@ -759,7 +631,7 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
-                    children: _urutanKategori.expand<Widget>((kelompok) {
+                    children: KategoriSampahStyle.urutan.expand<Widget>((kelompok) {
                       final items =
                           _daftar.where((s) => s.kategori == kelompok).toList()
                             ..sort(
@@ -775,11 +647,11 @@ class _KatalogPengurusScreenState extends State<KatalogPengurusScreen> {
                           (item) => ListTile(
                             contentPadding: EdgeInsets.zero,
                             leading: CircleAvatar(
-                              backgroundColor: _warnaKategori(kelompok)
+                              backgroundColor: KategoriSampahStyle.warna(kelompok)
                                   .withValues(alpha: .15),
                               child: Icon(
                                 Icons.category_outlined,
-                                color: _warnaKategori(kelompok),
+                                color: KategoriSampahStyle.warna(kelompok),
                               ),
                             ),
                             title: Text(item.nama),
@@ -1145,7 +1017,7 @@ class SampahCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final warna = _warnaKategori(item.kategori);
+    final warna = KategoriSampahStyle.warna(item.kategori);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -1319,3 +1191,4 @@ class SampahCard extends StatelessWidget {
     );
   }
 }
+

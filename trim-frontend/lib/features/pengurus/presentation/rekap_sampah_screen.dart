@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/core/models/kategori_sampah.dart';
+import 'package:trim_pbl306/core/models/setoran_sampah.dart';
 import 'package:trim_pbl306/core/utils/formatters.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
@@ -10,44 +12,6 @@ const sampahMint = Color(0xFF59CBA9);
 const sampahCream = Color(0xFFF0F0E8);
 
 String rupiahSampah(int value) => Formatters.rupiah(value);
-
-class KategoriSampah {
-  KategoriSampah({
-    required this.nama,
-    required this.kode,
-    required this.warna,
-    required this.nilai,
-    required this.hargaPerKg,
-    this.berat = 0,
-  });
-
-  final String nama;
-  final String kode;
-  final Color warna;
-  final int hargaPerKg;
-  final double berat;
-  int nilai;
-
-  double persentase(int total) => total == 0 ? 0 : nilai / total * 100;
-}
-
-class SetoranSampah {
-  final int? id;
-  final String nama;
-  final String berat;
-  final int nilai;
-  final String kategori;
-  final String status;
-
-  SetoranSampah({
-    this.id,
-    required this.nama,
-    required this.berat,
-    required this.nilai,
-    required this.kategori,
-    this.status = 'sukses',
-  });
-}
 
 class RekapSampahPage extends StatefulWidget {
   final bool showBottomBar;
@@ -684,3 +648,4 @@ class _NavItem extends StatelessWidget {
     );
   }
 }
+

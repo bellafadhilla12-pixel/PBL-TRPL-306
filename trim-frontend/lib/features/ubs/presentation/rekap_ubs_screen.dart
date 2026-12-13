@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:trim_pbl306/core/models/kategori_sampah.dart';
+import 'package:trim_pbl306/core/models/setoran_sampah.dart';
 import 'package:trim_pbl306/core/utils/formatters.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
@@ -11,42 +13,6 @@ const ubsMint = Color(0xFF59CBA9);
 const ubsCream = Color(0xFFF0F0E8);
 
 String formatUbsRupiah(int value) => Formatters.rupiah(value);
-
-class KategoriSampah {
-  final String nama;
-  final String kode;
-  final Color warna;
-  final int hargaPerKg;
-  final double berat;
-  int nilai;
-
-  KategoriSampah({
-    required this.nama,
-    required this.kode,
-    required this.warna,
-    required this.nilai,
-    required this.hargaPerKg,
-    this.berat = 0,
-  });
-
-  double persentase(int total) => total == 0 ? 0 : nilai / total * 100;
-}
-
-class SetoranSampah {
-  final String nama;
-  final String berat;
-  final int nilai;
-  final String kategori;
-  final String status;
-
-  SetoranSampah({
-    required this.nama,
-    required this.berat,
-    required this.nilai,
-    required this.kategori,
-    this.status = 'sukses',
-  });
-}
 
 class RekapUbsScreen extends StatefulWidget {
   const RekapUbsScreen({super.key});
@@ -631,3 +597,4 @@ class _RekapUbsScreenState extends State<RekapUbsScreen> {
     );
   }
 }
+

@@ -1,124 +1,13 @@
 import 'package:flutter/material.dart';
 
+import 'package:trim_pbl306/core/models/sampah_item.dart';
 import 'package:trim_pbl306/core/network/api_client.dart';
+import 'package:trim_pbl306/core/utils/kategori_sampah_style.dart';
 
 // ====== MODEL DATA ======
-class SampahItem {
-  final String kode;
-  final String kategori; // PLASTIK, LOGAM, KERTAS/KARDUS, LIMBAH, LAINNYA
-  final String nama;
-  final String harga;
-  final String badge;
-  final String catatan;
-  final bool berbahaya;
-
-  const SampahItem({
-    required this.kode,
-    required this.kategori,
-    required this.nama,
-    required this.harga,
-    required this.badge,
-    required this.catatan,
-    this.berbahaya = false,
-  });
-}
-
 const _hijau = Color(0xFF0F6E56);
 const _bg = Color(0xFFF4F1E8);
 const _merah = Color(0xFFD32F2F);
-
-Color _warnaKategori(String k) {
-  switch (k) {
-    case 'LOGAM':
-      return const Color(0xFFE6A23C);
-    case 'KERTAS/KARDUS':
-      return const Color(0xFF7CB342);
-    case 'LIMBAH':
-      return _merah;
-    case 'LAINNYA':
-      return const Color(0xFFF57C00);
-    default:
-      return _hijau;
-  }
-}
-
-const _urutanKategori = [
-  'PLASTIK',
-  'LOGAM',
-  'KERTAS/KARDUS',
-  'LIMBAH',
-  'LAINNYA',
-];
-
-String _labelKategori(String kategori) {
-  switch (kategori) {
-    case 'PLASTIK':
-      return 'Plastik';
-    case 'LOGAM':
-      return 'Logam';
-    case 'KERTAS/KARDUS':
-      return 'Kertas & Kardus';
-    case 'LIMBAH':
-      return 'Limbah';
-    default:
-      return 'Lainnya';
-  }
-}
-
-/// Cadangan bila backend lama belum mengirim field `kelompok`.
-String _kelompokDariNama(String nama) {
-  final n = nama.toLowerCase();
-
-  bool ada(List<String> kata) => kata.any(n.contains);
-
-  if (ada(['aki', 'minyak', 'jelantah', 'limbah', 'oli', 'b3'])) {
-    return 'LIMBAH';
-  }
-  if (ada([
-    'kaleng',
-    'besi',
-    'alma',
-    'aluminium',
-    'logam',
-    'tembaga',
-    'kuningan',
-    'seng',
-  ])) {
-    return 'LOGAM';
-  }
-  if (ada([
-    'karton',
-    'kardus',
-    'buku',
-    'hvs',
-    'kertas',
-    'koran',
-    'duplek',
-  ])) {
-    return 'KERTAS/KARDUS';
-  }
-  if (ada([
-    'plastik',
-    'gelas',
-    'cup',
-    'botol',
-    'ember',
-    'tutup',
-    'kresek',
-    'kaset',
-    'hdpe',
-    'asoy',
-  ])) {
-    return 'PLASTIK';
-  }
-
-  return 'LAINNYA';
-}
-
-int _indeksKategori(String kategori) {
-  final index = _urutanKategori.indexOf(kategori);
-  return index == -1 ? _urutanKategori.length : index;
-}
 
 // ====== DATA ======
 const List<SampahItem> daftarSampah = [];
@@ -150,22 +39,22 @@ class _KatalogPageState extends State<KatalogPage> {
 
     final items = res.dataList.map((m) {
       final nama = m['nama_sampah']?.toString() ?? '-';
-      final kategori = (m['kelompok']?.toString() ?? _kelompokDariNama(nama))
+      final kategori = (m['kelompok']?.toString() ?? KategoriSampahStyle.dariNama(nama))
           .toUpperCase();
       return SampahItem(
         kode: 'S${m['id']}',
         kategori: kategori,
         nama: nama,
         harga: m['harga']?.toString() ?? '-',
-        badge: m['kelompok_label']?.toString() ?? _labelKategori(kategori),
+        badge: m['kelompok_label']?.toString() ?? KategoriSampahStyle.label(kategori),
         catatan: m['deskripsi']?.toString() ?? '',
         berbahaya: kategori == 'LIMBAH',
       );
     }).toList();
 
     items.sort((a, b) {
-      final banding = _indeksKategori(a.kategori).compareTo(
-        _indeksKategori(b.kategori),
+      final banding = KategoriSampahStyle.indeks(a.kategori).compareTo(
+        KategoriSampahStyle.indeks(b.kategori),
       );
       if (banding != 0) return banding;
       return a.nama.toLowerCase().compareTo(b.nama.toLowerCase());
@@ -230,7 +119,7 @@ class _KatalogPageState extends State<KatalogPage> {
                 ),
               )
             else if (_filter == 'Semua')
-              ..._urutanKategori.expand<Widget>((kategori) {
+              ...KategoriSampahStyle.urutan.expand<Widget>((kategori) {
                 final items = hasil
                     .where((s) => s.kategori == kategori)
                     .toList();
@@ -369,13 +258,13 @@ class _KatalogPageState extends State<KatalogPage> {
   );
 
   Widget _filterChips() {
-    const filters = ['Semua', ..._urutanKategori];
+    const filters = ['Semua', ...KategoriSampahStyle.urutan];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
         children: filters.map((f) {
           final aktif = _filter == f;
-          final label = f == 'Semua' ? 'Semua' : _labelKategori(f);
+          final label = f == 'Semua' ? 'Semua' : KategoriSampahStyle.label(f);
           return Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
@@ -396,7 +285,7 @@ class _KatalogPageState extends State<KatalogPage> {
   }
 
   Widget _kategoriHeader(String kategori, int jumlah) {
-    final warna = _warnaKategori(kategori);
+    final warna = KategoriSampahStyle.warna(kategori);
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 8),
       child: Row(
@@ -408,7 +297,7 @@ class _KatalogPageState extends State<KatalogPage> {
           ),
           const SizedBox(width: 8),
           Text(
-            _labelKategori(kategori),
+            KategoriSampahStyle.label(kategori),
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
@@ -454,7 +343,7 @@ class SampahCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final warna = _warnaKategori(item.kategori);
+    final warna = KategoriSampahStyle.warna(item.kategori);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
@@ -498,7 +387,7 @@ class SampahCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'KATEGORI ${_labelKategori(item.kategori)}',
+                      'KATEGORI ${KategoriSampahStyle.label(item.kategori)}',
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
@@ -610,3 +499,4 @@ class SampahCard extends StatelessWidget {
     );
   }
 }
+

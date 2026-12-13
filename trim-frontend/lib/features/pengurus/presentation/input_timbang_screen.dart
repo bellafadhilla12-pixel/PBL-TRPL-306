@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:trim_pbl306/core/models/sampah_item.dart';
 import 'package:trim_pbl306/core/network/api_client.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/katalog_pengurus_screen.dart';
 
@@ -988,3 +989,4 @@ class _InputTimbangScreenState extends State<InputTimbangScreen> {
     ),
   );
 }
+
