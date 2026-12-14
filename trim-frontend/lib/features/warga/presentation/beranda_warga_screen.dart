@@ -857,40 +857,85 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
     );
   }
 
+  bool _memuatPencairan = false;
+
   Future<void> showDaftarPencairanDanaModal(int? jadwalId) async {
-    await ProfileStore.load();
-    if (!mounted) return;
-
-    final profil = ProfileStore.value;
-    if (profil == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ProfileStore.error.value ??
-                'Profil belum termuat. Hubungkan ke server lalu coba lagi.',
-          ),
-        ),
-      );
-      return;
-    }
-
-    if (profil.saldoTersedia <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Saldo yang dapat dicairkan masih Rp 0.'),
-        ),
-      );
-      return;
-    }
-
-    await showDialog<void>(
-      context: context,
-      barrierColor: Colors.black54,
-      builder: (_) => _PencairanDialog(profil: profil, jadwalId: jadwalId),
-    );
-
-    if (mounted) {
+    if (_memuatPencairan) return;
+    _memuatPencairan = true;
+    try {
       await ProfileStore.refresh();
+      if (!mounted) return;
+      final profil = ProfileStore.value;
+      if (profil == null || ProfileStore.error.value != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              ProfileStore.error.value ?? 'Profil belum termuat. Coba lagi.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      // Gunakan sumber saldo yang sama dengan halaman Dompet.
+      final res = await ApiClient.dompet();
+      if (!mounted) return;
+      if (!res.isSuccess) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(res.firstError)));
+        return;
+      }
+      final nilai = res.data?['saldo_tersedia'];
+      final saldo = nilai is num ? nilai.toInt() : null;
+      if (saldo == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Saldo tersedia gagal dibaca. Coba lagi.'),
+          ),
+        );
+        return;
+      }
+      if (saldo <= 0) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Saldo yang dapat dicairkan masih Rp 0.'),
+          ),
+        );
+        return;
+      }
+      if (jadwalId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Jadwal pencairan tidak tersedia. Muat ulang halaman.',
+            ),
+          ),
+        );
+        return;
+      }
+      await showDialog<void>(
+        context: context,
+        barrierColor: Colors.black54,
+        builder: (_) => _PencairanDialog(
+          profil: profil,
+          jadwalId: jadwalId,
+          saldoTersedia: saldo,
+        ),
+      );
+      if (mounted) {
+        await ProfileStore.refresh();
+        await AnnouncementStore.load();
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Gagal memuat data pencairan. Coba lagi.'),
+          ),
+        );
+      }
+    } finally {
+      _memuatPencairan = false;
     }
   }
 
@@ -1219,7 +1264,13 @@ class _QuickActionCardState extends State<_QuickActionCard> {
 }
 
 class _PencairanDialog extends StatefulWidget {
-  const _PencairanDialog({required this.profil, this.jadwalId});
+  const _PencairanDialog({
+    required this.profil,
+    required this.saldoTersedia,
+    this.jadwalId,
+  });
+
+  final int saldoTersedia;
 
   final ProfilWarga profil;
   final int? jadwalId;
@@ -1235,7 +1286,7 @@ class _PencairanDialogState extends State<_PencairanDialog> {
   late final TextEditingController _nominalController;
   bool _mengirim = false;
 
-  int get _saldoMaksimal => widget.profil.saldoTersedia;
+  int get _saldoMaksimal => widget.saldoTersedia;
 
   @override
   void initState() {

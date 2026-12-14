@@ -305,6 +305,10 @@ class ApiClient {
     return post('/jadwal', data);
   }
 
+  static Future<ApiResponse> hapusJadwal(String jenis, int id) {
+    return delete('/jadwal/$jenis/$id');
+  }
+
   static Future<ApiResponse> terbitkanPengumuman(Map<String, dynamic> data) {
     return post('/pengumuman', data);
   }

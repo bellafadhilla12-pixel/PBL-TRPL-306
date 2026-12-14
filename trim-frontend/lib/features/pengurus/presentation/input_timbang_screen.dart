@@ -100,6 +100,7 @@ class InputTimbangScreen extends StatefulWidget {
   final String alamat;
   final String kode;
   final int? wargaId;
+  final int? antrianId;
   final int saldoAwal;
 
   const InputTimbangScreen({
@@ -108,6 +109,7 @@ class InputTimbangScreen extends StatefulWidget {
     required this.alamat,
     required this.kode,
     this.wargaId,
+    this.antrianId,
     this.saldoAwal = 0,
   });
 
@@ -282,6 +284,7 @@ class _InputTimbangScreenState extends State<InputTimbangScreen> {
   }
 
   Future<void> _simpan() async {
+    if (_menyimpan) return;
     if (keranjang.isEmpty) {
       _msg('Keranjang masih kosong.');
       return;
@@ -302,6 +305,7 @@ class _InputTimbangScreenState extends State<InputTimbangScreen> {
     try {
       final res = await ApiClient.post('/transaksi', {
         'warga_id': widget.wargaId,
+        if (widget.antrianId != null) 'id_antrian': widget.antrianId,
         'catatan': 'Input timbang sesi ${widget.kode}',
         'items': keranjang
             .map((e) => {'katalog_id': e.kategori.id, 'berat_kg': e.jumlah})
