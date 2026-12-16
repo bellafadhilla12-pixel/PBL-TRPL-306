@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
 
@@ -36,7 +36,7 @@ class _KelolaEdukasiPengurusScreenState
     });
 
     try {
-      final res = await ApiClient.edukasi();
+      final res = await ApiClient.edukasi(status: 'aktif');
       if (!mounted) return;
 
       if (!res.isSuccess) {
@@ -512,13 +512,9 @@ class _KelolaEdukasiPengurusScreenState
   }) async {
     final formKey = GlobalKey<FormState>();
 
-    final judulController = TextEditingController(
-      text: item?['judul'] as String? ?? '',
-    );
+    var judul = item?['judul'] as String? ?? '';
 
-    final deskripsiController = TextEditingController(
-      text: item?['deskripsi'] as String? ?? '',
-    );
+    var deskripsi = item?['deskripsi'] as String? ?? '';
 
     String kategori = item?['kategori'] as String? ?? 'Organik';
 
@@ -553,7 +549,8 @@ class _KelolaEdukasiPengurusScreenState
                       ),
                       const SizedBox(height: 8),
                       TextFormField(
-                        controller: judulController,
+                        initialValue: judul,
+                        onSaved: (value) => judul = value?.trim() ?? '',
                         maxLength: 100,
                         decoration: _inputDecoration(
                           'Masukkan judul materi',
@@ -601,7 +598,8 @@ class _KelolaEdukasiPengurusScreenState
                       ),
                       const SizedBox(height: 8),
                       TextFormField(
-                        controller: deskripsiController,
+                        initialValue: deskripsi,
+                        onSaved: (value) => deskripsi = value?.trim() ?? '',
                         maxLines: 4,
                         maxLength: 500,
                         decoration: _inputDecoration(
@@ -633,12 +631,14 @@ class _KelolaEdukasiPengurusScreenState
                     foregroundColor: Colors.white,
                   ),
                   onPressed: () {
-                    if (!formKey.currentState!.validate()) return;
+                    final form = formKey.currentState;
+                    if (form == null || !form.validate()) return;
+                    form.save();
 
                     Navigator.pop(dialogContext, <String, dynamic>{
-                      'judul': judulController.text.trim(),
+                      'judul': judul,
                       'kategori': kategori,
-                      'deskripsi': deskripsiController.text.trim(),
+                      'deskripsi': deskripsi,
                       'icon':
                           item?['icon'] as IconData? ??
                           (kategori == 'Organik'
@@ -654,9 +654,6 @@ class _KelolaEdukasiPengurusScreenState
         );
       },
     );
-
-    judulController.dispose();
-    deskripsiController.dispose();
 
     return hasil;
   }

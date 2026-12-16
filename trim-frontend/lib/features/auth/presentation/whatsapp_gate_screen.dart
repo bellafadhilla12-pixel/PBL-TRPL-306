@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
@@ -233,11 +233,11 @@ class _WhatsAppGatePageState extends State<WhatsAppGatePage> {
             child: const Icon(Icons.recycling, color: Colors.white, size: 28),
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                const Row(
                   children: [
                     Text(
                       'Bank Sampah',
@@ -250,9 +250,9 @@ class _WhatsAppGatePageState extends State<WhatsAppGatePage> {
                     _PlamoBadge(),
                   ],
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
-                  'Posko Lingkungan RT 04 / RW 08',
+                  'Posko Lingkungan ${ProfileStore.value?.rtRw ?? ''}',
                   style: TextStyle(fontSize: 11, color: Colors.black54),
                 ),
               ],

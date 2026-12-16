@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Helper tampilan katalog sampah yang dipakai warga dan pengurus.
 class KategoriSampahStyle {

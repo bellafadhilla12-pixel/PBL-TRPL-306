@@ -1,12 +1,16 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'app/app.dart';
+import 'core/session/session_store.dart';
 
 export 'app/app.dart' show MyApp, NoStretchScrollBehavior;
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Pulihkan sesi tersimpan sebelum layar pertama dipilih.
+  await SessionStore.restore();
 
   SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.edgeToEdge,

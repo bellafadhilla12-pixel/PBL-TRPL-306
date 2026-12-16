@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trim_pbl306/core/utils/formatters.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
@@ -6,7 +6,6 @@ import 'package:trim_pbl306/core/services/laporan_export_service.dart';
 import 'package:trim_pbl306/core/widgets/tombol_ekspor.dart';
 
 const kasGreen = Color(0xFF0D735B);
-const kasMint = Color(0xFF59CBA9);
 const kasLime = Color(0xFFBAF451);
 const kasCream = Color(0xFFF0F0E8);
 
@@ -69,9 +68,19 @@ class _RekapKasPageState extends State<RekapKasPage> {
 
   Future<void> _muatKas() async {
     try {
+      final sekarang = DateTime.now();
+      final bulan = daftarBulan.indexOf(bulanDipilih); // 0 = Semua Bulan
+      final awal = bulan <= 0 ? null : DateTime(sekarang.year, bulan, 1);
+      final akhir = bulan <= 0 ? null : DateTime(sekarang.year, bulan + 1, 0);
+      String? tanggal(DateTime? d) => d == null
+          ? null
+          : '${d.year.toString().padLeft(4, '0')}-'
+                '${d.month.toString().padLeft(2, '0')}-'
+                '${d.day.toString().padLeft(2, '0')}';
+
       final hasil = await Future.wait([
         ApiClient.get('/pencairan'),
-        ApiClient.rekapKas(),
+        ApiClient.rekapKas(awal: tanggal(awal), akhir: tanggal(akhir)),
       ]);
       if (!mounted) return;
 
@@ -79,10 +88,14 @@ class _RekapKasPageState extends State<RekapKasPage> {
       if (res.isSuccess) {
         final items = res.dataList.map((p) {
           final waktu = DateTime.tryParse(p['diajukan_pada']?.toString() ?? '');
+          final dibayar = DateTime.tryParse(
+            p['tanggal_pencairan']?.toString() ?? '',
+          );
           final warga = p['warga'];
           return TransaksiKas(
             nama: warga is Map ? (warga['nama'] ?? '-').toString() : '-',
-            bulan: _namaBulan(waktu?.month),
+            // Bulan mengikuti tanggal pencairan; sebelum dibayar pakai tanggal pengajuan.
+            bulan: _namaBulan((dibayar ?? waktu)?.month),
             waktu: waktu == null
                 ? '-'
                 : '${waktu.hour.toString().padLeft(2, '0')}:'
@@ -173,22 +186,6 @@ class _RekapKasPageState extends State<RekapKasPage> {
                               ? transaksiDisetujui
                               : transaksiDisetujui.take(5))
                           .map(kartuTransaksi)),
-
-                    const SizedBox(height: 12),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: tambahPencairan,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Kelola Pengajuan Pencairan'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: kasGreen,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 15),
-                        ),
-                      ),
-                    ),
 
                     const SizedBox(height: 12),
 
@@ -288,6 +285,8 @@ class _RekapKasPageState extends State<RekapKasPage> {
                 bulanDipilih = value;
                 tampilSemua = false;
               });
+              // Periode rekap ikut berubah, bukan hanya tabel di layar.
+              _muatKas();
             }
           },
         ),
@@ -430,190 +429,6 @@ class _RekapKasPageState extends State<RekapKasPage> {
     );
   }
 
-  // Menampilkan pengajuan pencairan yang benar-benar menunggu di backend.
-  Future<void> tambahPencairan() async {
-    final res = await ApiClient.get('/pencairan?status=menunggu');
-    if (!mounted) return;
-
-    if (!res.isSuccess) {
-      _pesanKas(res.firstError);
-      return;
-    }
-
-    final pending = res.dataList;
-    if (pending.isEmpty) {
-      _pesanKas('Tidak ada pengajuan pencairan yang menunggu.');
-      return;
-    }
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Setujui Pencairan Dana'),
-        content: SizedBox(
-          width: 360,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: pending.map((p) {
-                final warga = p['warga'];
-                final nama = warga is Map
-                    ? (warga['nama'] ?? '-').toString()
-                    : '-';
-                final nominal = (p['nominal'] as num?)?.toInt() ?? 0;
-                final id = (p['id'] as num?)?.toInt();
-
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: kasMint,
-                    child: Text(
-                      nama.isEmpty ? '?' : nama[0].toUpperCase(),
-                      style: const TextStyle(
-                        color: kasGreen,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  title: Text(
-                    nama,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  subtitle: Text(
-                    formatRupiah(nominal),
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  trailing: PopupMenuButton<String>(
-                    tooltip: 'Tindakan pencairan',
-                    enabled: id != null,
-                    onSelected: (value) {
-                      Navigator.pop(dialogContext);
-                      if (value == 'setujui') {
-                        _setujuiDana(id, nama);
-                      } else if (value == 'tolak') {
-                        _tolakDana(id, nama);
-                      }
-                    },
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(
-                        value: 'setujui',
-                        child: Row(
-                          children: [
-                            Icon(Icons.check_circle_outline, size: 20),
-                            SizedBox(width: 10),
-                            Text('Setujui'),
-                          ],
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'tolak',
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.cancel_outlined,
-                              size: 20,
-                              color: Colors.red,
-                            ),
-                            SizedBox(width: 10),
-                            Text('Tolak', style: TextStyle(color: Colors.red)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Tutup'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _setujuiDana(int? id, String nama) async {
-    if (id == null) return;
-
-    final approve = await ApiClient.patch('/pencairan/$id/setujui');
-    if (!mounted) return;
-
-    if (!approve.isSuccess) {
-      _pesanKas(approve.firstError);
-      return;
-    }
-
-    await _muatKas();
-    if (!mounted) return;
-    _pesanKas('Pencairan $nama disetujui.');
-  }
-
-  Future<void> _tolakDana(int? id, String nama) async {
-    if (id == null) return;
-
-    String catatanInput = '';
-    final catatan = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Tolak Pencairan Dana?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Pengajuan pencairan dari $nama akan ditolak. '
-              'Saldo warga tidak berubah.',
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              maxLines: 3,
-              onChanged: (v) => catatanInput = v,
-              decoration: const InputDecoration(
-                labelText: 'Alasan penolakan (opsional)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(dialogContext, catatanInput.trim()),
-            child: const Text('Tolak'),
-          ),
-        ],
-      ),
-    );
-
-    if (!mounted || catatan == null) return;
-
-    final res = await ApiClient.tolakPencairan(
-      id,
-      catatan: catatan.isEmpty ? null : catatan,
-    );
-    if (!mounted) return;
-
-    if (!res.isSuccess) {
-      _pesanKas(res.firstError);
-      return;
-    }
-
-    await _muatKas();
-    if (!mounted) return;
-    _pesanKas('Pencairan $nama ditolak.');
-  }
-
   Future<void> _cetakPdf() async {
     await LaporanExportService.cetakPdf(
       judul: 'Rekap Pencairan Dana',
@@ -659,11 +474,6 @@ class _RekapKasPageState extends State<RekapKasPage> {
             .toList(),
       ),
     ];
-  }
-
-  void _pesanKas(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   // Navigasi bawah jika halaman dibuka secara mandiri

@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -38,6 +40,29 @@ class ApiClient {
 
   static void clearSession() => SessionStore.clear();
 
+  /// Semua request melewati helper ini agar timeout/putus koneksi/401
+  /// ditangani di satu tempat, bukan dilempar sebagai exception ke layar.
+  static Future<ApiResponse> _send(
+    Future<http.Response> Function() run,
+  ) async {
+    try {
+      final res = await run().timeout(const Duration(seconds: 15));
+      final parsed = ApiResponse.fromHttp(res);
+      if (parsed.statusCode == 401) {
+        SessionStore.clear(markUnauthorized: true);
+      }
+      return parsed;
+    } on TimeoutException {
+      return ApiResponse(408, {
+        'message': 'Server tidak merespons. Periksa koneksi lalu coba lagi.',
+      });
+    } on http.ClientException {
+      return ApiResponse(503, {
+        'message': 'Tidak bisa terhubung ke server. Pastikan backend berjalan.',
+      });
+    }
+  }
+
   static Map<String, String> get _headers => {
     'Content-Type': 'application/json',
     // Wajib: agar Laravel membalas JSON (bukan redirect HTML) saat error.
@@ -46,47 +71,83 @@ class ApiClient {
       'Authorization': 'Bearer ${SessionStore.token}',
   };
 
-  static Future<ApiResponse> get(String path) async {
-    final res = await http
-        .get(Uri.parse('$baseUrl$path'), headers: _headers)
-        .timeout(const Duration(seconds: 15));
-    return ApiResponse.fromHttp(res);
+  static Future<ApiResponse> get(String path) {
+    return _send(() => http.get(Uri.parse('$baseUrl$path'), headers: _headers));
   }
 
   static Future<ApiResponse> post(
     String path, [
     Map<String, dynamic>? body,
-  ]) async {
-    final res = await http
-        .post(
-          Uri.parse('$baseUrl$path'),
-          headers: _headers,
-          body: jsonEncode(body ?? const <String, dynamic>{}),
-        )
-        .timeout(const Duration(seconds: 15));
-    return ApiResponse.fromHttp(res);
+  ]) {
+    return _send(
+      () => http.post(
+        Uri.parse('$baseUrl$path'),
+        headers: _headers,
+        body: jsonEncode(body ?? const <String, dynamic>{}),
+      ),
+    );
   }
 
   static Future<ApiResponse> patch(
     String path, [
     Map<String, dynamic>? body,
-  ]) async {
-    final res = await http
-        .patch(
-          Uri.parse('$baseUrl$path'),
-          headers: _headers,
-          body: jsonEncode(body ?? const <String, dynamic>{}),
-        )
-        .timeout(const Duration(seconds: 15));
-    return ApiResponse.fromHttp(res);
+  ]) {
+    return _send(
+      () => http.patch(
+        Uri.parse('$baseUrl$path'),
+        headers: _headers,
+        body: jsonEncode(body ?? const <String, dynamic>{}),
+      ),
+    );
   }
 
-  static Future<ApiResponse> delete(String path) async {
-    final res = await http
-        .delete(Uri.parse('$baseUrl$path'), headers: _headers)
-        .timeout(const Duration(seconds: 15));
-    return ApiResponse.fromHttp(res);
+  static Future<ApiResponse> delete(String path) {
+    return _send(
+      () => http.delete(Uri.parse('$baseUrl$path'), headers: _headers),
+    );
   }
+
+  /// Upload foto katalog (pengurus) sebagai multipart/form-data.
+  /// Mengikuti pola timeout/401/503 seperti _send.
+  static Future<ApiResponse> uploadFotoKatalog(
+    int id,
+    Uint8List bytes, {
+    String filename = 'foto.png',
+  }) async {
+    try {
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('$baseUrl/katalog/$id/foto'),
+      );
+      request.headers['Accept'] = 'application/json';
+      if (SessionStore.token != null) {
+        request.headers['Authorization'] = 'Bearer ${SessionStore.token}';
+      }
+      request.files.add(http.MultipartFile.fromBytes(
+        'foto',
+        bytes,
+        filename: filename,
+      ));
+      final streamed = await request.send().timeout(const Duration(seconds: 15));
+      final resp = await http.Response.fromStream(streamed);
+      if (resp.statusCode == 401) {
+        SessionStore.clear(markUnauthorized: true);
+      }
+      return ApiResponse.fromHttp(resp);
+    } on TimeoutException {
+      return ApiResponse(408, {
+        'message': 'Server tidak merespons. Periksa koneksi lalu coba lagi.',
+      });
+    } on http.ClientException {
+      return ApiResponse(503, {
+        'message': 'Tidak bisa terhubung ke server. Pastikan backend berjalan.',
+      });
+    }
+  }
+
+  /// Hapus foto katalog (pengurus).
+  static Future<ApiResponse> hapusFotoKatalog(int id) =>
+      delete('/katalog/$id/foto');
 
   // -------------------------------------------------------------------
   // Auth

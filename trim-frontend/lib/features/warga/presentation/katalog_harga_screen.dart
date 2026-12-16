@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:trim_pbl306/core/models/sampah_item.dart';
 import 'package:trim_pbl306/core/network/api_client.dart';
@@ -49,6 +49,7 @@ class _KatalogPageState extends State<KatalogPage> {
         badge: m['kelompok_label']?.toString() ?? KategoriSampahStyle.label(kategori),
         catatan: m['deskripsi']?.toString() ?? '',
         berbahaya: kategori == 'LIMBAH',
+        fotoUrl: m['foto_url']?.toString(),
       );
     }).toList();
 

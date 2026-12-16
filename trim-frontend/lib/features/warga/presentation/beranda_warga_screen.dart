@@ -1,10 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
 import 'package:trim_pbl306/core/utils/formatters.dart';
 
-import 'package:flutter/services.dart';
-
 import 'package:trim_pbl306/features/warga/presentation/profil_warga_screen.dart';
+import 'package:trim_pbl306/features/warga/presentation/widgets/ajukan_pencairan_sheet.dart';
 import 'package:trim_pbl306/features/warga/presentation/antrean_timbang_screen.dart';
 import 'package:trim_pbl306/features/warga/presentation/edukasi_warga_screen.dart';
 import 'package:trim_pbl306/features/warga/presentation/katalog_harga_screen.dart';
@@ -79,6 +78,7 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
                 children: [
                   _buildHeader(),
                   const SizedBox(height: 16),
+                  _buildErrorJadwal(),
                   _buildBanner(jadwalTimbangan),
                   if (pengumumanPencairan != null) ...[
                     const SizedBox(height: 14),
@@ -431,6 +431,54 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
 
   // =====================================================
 
+  // PESAN GAGAL MUAT JADWAL
+
+  // =====================================================
+
+  Widget _buildErrorJadwal() {
+    return ValueListenableBuilder<String?>(
+      valueListenable: AnnouncementStore.error,
+      builder: (context, error, _) {
+        if (error == null) return const SizedBox.shrink();
+
+        return Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFE9B8),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.cloud_off_rounded, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Jadwal gagal dimuat. $error',
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+              ),
+              TextButton(
+                onPressed: () async {
+                  await AnnouncementStore.load();
+                  final pesan = AnnouncementStore.error.value;
+                  if (pesan != null && context.mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text(pesan)));
+                  }
+                },
+                child: const Text('Coba lagi'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // =====================================================
+
   // BANNER UTAMA
 
   // =====================================================
@@ -725,32 +773,43 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              onPressed: pengumuman.status == 'Sesi Ditutup'
-                  ? null
-                  : () => showDaftarPencairanDanaModal(pengumuman.id),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: iconOrange,
-                foregroundColor: Colors.black87,
-                disabledBackgroundColor: Colors.grey.shade400,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+          if (pengumuman.sudahMengajukan)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFE9B8),
+                borderRadius: BorderRadius.circular(12),
               ),
-              child: Text(
-                pengumuman.status == 'Sesi Ditutup'
-                    ? 'Pendaftaran Ditutup'
-                    : 'Daftar Pencairan Dana',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
+              child: const Text(
+                'Kamu sudah pernah mengajukan pada jadwal ini. '
+                'Satu jadwal hanya menerima satu pengajuan per warga.',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+              ),
+            )
+          else if (pengumuman.tersedia)
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () => showDaftarPencairanDanaModal(pengumuman.id),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: iconOrange,
+                  foregroundColor: Colors.black87,
+                  disabledBackgroundColor: Colors.grey.shade400,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Text(
+                  'Daftar Pencairan Dana',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -913,16 +972,14 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
         );
         return;
       }
-      await showDialog<void>(
+      final label = AnnouncementStore.announcements.value['pencairan'];
+      final sukses = await ajukanPencairan(
         context: context,
-        barrierColor: Colors.black54,
-        builder: (_) => _PencairanDialog(
-          profil: profil,
-          jadwalId: jadwalId,
-          saldoTersedia: saldo,
-        ),
+        saldoTersedia: saldo,
+        jadwalId: jadwalId,
+        jadwalLabel: label?.waktuLabel,
       );
-      if (mounted) {
+      if (sukses && mounted) {
         await ProfileStore.refresh();
         await AnnouncementStore.load();
       }
@@ -1262,520 +1319,3 @@ class _QuickActionCardState extends State<_QuickActionCard> {
     );
   }
 }
-
-class _PencairanDialog extends StatefulWidget {
-  const _PencairanDialog({
-    required this.profil,
-    required this.saldoTersedia,
-    this.jadwalId,
-  });
-
-  final int saldoTersedia;
-
-  final ProfilWarga profil;
-  final int? jadwalId;
-
-  @override
-  State<_PencairanDialog> createState() => _PencairanDialogState();
-}
-
-class _PencairanDialogState extends State<_PencairanDialog> {
-  static const Color mint = Color(0xFF59C8A8);
-  static const Color orange = Color(0xFFFFCA72);
-
-  late final TextEditingController _nominalController;
-  bool _mengirim = false;
-
-  int get _saldoMaksimal => widget.saldoTersedia;
-
-  @override
-  void initState() {
-    super.initState();
-    _nominalController = TextEditingController(text: '0');
-  }
-
-  @override
-  void dispose() {
-    _nominalController.dispose();
-    super.dispose();
-  }
-
-  String _rupiah(num value) => Formatters.rupiah(value);
-
-  void _isiNominal(int value) {
-    setState(() => _nominalController.text = value.toString());
-  }
-
-  Future<void> _kirim() async {
-    final nominal = int.tryParse(_nominalController.text.trim()) ?? 0;
-
-    if (nominal <= 0) {
-      _pesan('Nominal wajib diisi.');
-      return;
-    }
-
-    if (nominal > _saldoMaksimal) {
-      _pesan('Nominal pencairan melebihi saldo yang tersedia.');
-      return;
-    }
-
-    setState(() => _mengirim = true);
-
-    try {
-      final res = await ApiClient.ajukanPencairan(
-        nominal: nominal,
-        jadwalId: widget.jadwalId,
-      );
-      if (!mounted) return;
-
-      if (!res.isSuccess) {
-        _pesan(res.firstError);
-        return;
-      }
-
-      final messenger = ScaffoldMessenger.of(context);
-      Navigator.pop(context);
-      messenger.showSnackBar(SnackBar(content: Text(res.message)));
-    } catch (_) {
-      if (mounted) {
-        _pesan('Tidak bisa terhubung ke server. Coba lagi.');
-      }
-    } finally {
-      if (mounted) setState(() => _mengirim = false);
-    }
-  }
-
-  void _pesan(String text) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
-  }
-
-  InputDecoration _fieldDecoration({
-    required IconData icon,
-    required String hint,
-  }) {
-    return InputDecoration(
-      prefixIcon: Icon(icon, size: 18, color: Colors.black87),
-      hintText: hint,
-      hintStyle: const TextStyle(
-        color: Colors.black26,
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-      ),
-      border: InputBorder.none,
-      contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-    );
-  }
-
-  Widget _readOnlyField({
-    required String label,
-    required IconData icon,
-    required String value,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-        ),
-        const SizedBox(height: 4),
-        Container(
-          height: 48,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(13),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 5,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: TextFormField(
-            initialValue: value,
-            readOnly: true,
-            decoration: _fieldDecoration(icon: icon, hint: value),
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _nominalButton(String text, int value, Color color, Color textColor) {
-    return GestureDetector(
-      onTap: _mengirim ? null : () => _isiNominal(value),
-      child: Container(
-        height: 30,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(8),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.15),
-              blurRadius: 3,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Text(
-          text,
-          style: TextStyle(
-            color: textColor,
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final profil = widget.profil;
-
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height - 16,
-          maxWidth: 420,
-        ),
-        child: Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFFE9E8E3),
-            borderRadius: BorderRadius.circular(18),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF087A63), Color(0xFF12A989)],
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      GestureDetector(
-                        onTap: () => Navigator.pop(context),
-                        child: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.arrow_back,
-                            color: Color(0xFF087A63),
-                            size: 22,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Saldo Tabungan Siap Cair',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _rupiah(_saldoMaksimal),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 27,
-                                    height: 1.0,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.circle,
-                                      color: orange,
-                                      size: 8,
-                                    ),
-                                    const SizedBox(width: 5),
-                                    Flexible(
-                                      child: Text(
-                                        '${profil.nama} (${profil.blokNomor})',
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              color: mint,
-                              shape: BoxShape.circle,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.20),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.attach_money,
-                              color: Color(0xFF087A63),
-                              size: 29,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFA51F),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.person_add_alt_1,
-                              color: Colors.black,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          const Text(
-                            'Daftar Pencairan',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      _readOnlyField(
-                        label: 'Nama Lengkap Warga',
-                        icon: Icons.person_outline,
-                        value: profil.nama,
-                      ),
-                      const SizedBox(height: 10),
-                      _readOnlyField(
-                        label: 'Blok, Rumah',
-                        icon: Icons.home_outlined,
-                        value: profil.blokNomor,
-                      ),
-                      const SizedBox(height: 10),
-                      _readOnlyField(
-                        label: 'Nomor WhatsApp',
-                        icon: Icons.chat_bubble_outline,
-                        value: profil.nomorFormatted,
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Nominal Pencairan',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          Text(
-                            'Max. ${_rupiah(_saldoMaksimal)}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF8B6508),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Container(
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(13),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.18),
-                              blurRadius: 5,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            const Padding(
-                              padding: EdgeInsets.only(left: 16),
-                              child: Text(
-                                'Rp',
-                                style: TextStyle(
-                                  color: Colors.black54,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: TextField(
-                                controller: _nominalController,
-                                enabled: !_mengirim,
-                                keyboardType: TextInputType.number,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                  LengthLimitingTextInputFormatter(9),
-                                ],
-                                decoration: const InputDecoration(
-                                  hintText: '0',
-                                  border: InputBorder.none,
-                                  contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                ),
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _nominalButton(
-                              'Rp 50.000',
-                              50000,
-                              Colors.white,
-                              Colors.black,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _nominalButton(
-                              'Rp 100.000',
-                              100000,
-                              const Color(0xFF087A63),
-                              Colors.white,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _nominalButton(
-                              'Semua Saldo',
-                              _saldoMaksimal,
-                              orange,
-                              Colors.black,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 46,
-                        child: ElevatedButton(
-                          onPressed: _mengirim ? null : _kirim,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF087A63),
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor: Colors.grey.shade400,
-                            elevation: 2,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: _mengirim
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    color: Colors.white,
-                                    strokeWidth: 2.4,
-                                  ),
-                                )
-                              : const Text(
-                                  'Kirim Pendaftaran',
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.info_outline,
-                            size: 14,
-                            color: Color(0xFF8B6508),
-                          ),
-                          SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              'Pengajuan akan diverifikasi pengurus pada jadwal pencairan yang aktif.',
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: Color(0xFF8B6508),
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-

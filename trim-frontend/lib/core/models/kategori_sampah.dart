@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Ringkasan berat/nilai per kategori sampah pada layar rekap.
 class KategoriSampah {

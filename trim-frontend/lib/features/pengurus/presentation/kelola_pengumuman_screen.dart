@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trim_pbl306/core/utils/formatters.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
@@ -386,12 +386,8 @@ class _KelolaPengumumanScreenState extends State<KelolaPengumumanScreen> {
 
   Future<Map<String, dynamic>?> _form({Map<String, dynamic>? item}) async {
     final formKey = GlobalKey<FormState>();
-    final judulController = TextEditingController(
-      text: item?['judul']?.toString() ?? '',
-    );
-    final deskripsiController = TextEditingController(
-      text: item?['deskripsi']?.toString() ?? '',
-    );
+    var judul = item?['judul']?.toString() ?? '';
+    var deskripsi = item?['deskripsi']?.toString() ?? '';
 
     var tanggal =
         DateTime.tryParse(item?['tanggal']?.toString() ?? '') ?? DateTime.now();
@@ -422,7 +418,8 @@ class _KelolaPengumumanScreenState extends State<KelolaPengumumanScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       TextFormField(
-                        controller: judulController,
+                        initialValue: judul,
+                        onSaved: (value) => judul = value?.trim() ?? '',
                         maxLength: 255,
                         decoration: _input('Judul pengumuman'),
                         validator: (value) {
@@ -434,7 +431,8 @@ class _KelolaPengumumanScreenState extends State<KelolaPengumumanScreen> {
                       ),
                       const SizedBox(height: 10),
                       TextFormField(
-                        controller: deskripsiController,
+                        initialValue: deskripsi,
+                        onSaved: (value) => deskripsi = value?.trim() ?? '',
                         maxLines: 4,
                         decoration: _input('Isi pengumuman'),
                         validator: (value) {
@@ -455,7 +453,7 @@ class _KelolaPengumumanScreenState extends State<KelolaPengumumanScreen> {
                               const Duration(days: 3650),
                             ),
                           );
-                          if (picked != null) {
+                          if (dialogContext.mounted && picked != null) {
                             setDialogState(() => tanggal = picked);
                           }
                         },
@@ -504,10 +502,12 @@ class _KelolaPengumumanScreenState extends State<KelolaPengumumanScreen> {
                     foregroundColor: Colors.white,
                   ),
                   onPressed: () {
-                    if (!formKey.currentState!.validate()) return;
+                    final form = formKey.currentState;
+                    if (form == null || !form.validate()) return;
+                    form.save();
                     Navigator.pop(dialogContext, <String, dynamic>{
-                      'judul': judulController.text.trim(),
-                      'deskripsi': deskripsiController.text.trim(),
+                      'judul': judul,
+                      'deskripsi': deskripsi,
                       'tanggal_pengumuman': tanggal
                           .toIso8601String()
                           .split('T')
@@ -524,8 +524,6 @@ class _KelolaPengumumanScreenState extends State<KelolaPengumumanScreen> {
       },
     );
 
-    judulController.dispose();
-    deskripsiController.dispose();
     return hasil;
   }
 

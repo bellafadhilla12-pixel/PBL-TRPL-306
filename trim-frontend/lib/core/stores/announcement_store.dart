@@ -12,6 +12,8 @@ class AnnouncementData {
   final String selesai;
   final int kuota;
   final int terdaftar;
+  final bool tersedia;
+  final bool sudahMengajukan;
   final DateTime? batasPendaftaran;
   final String statusJadwal;
   final DateTime diterbitkanPada;
@@ -24,6 +26,8 @@ class AnnouncementData {
     required this.selesai,
     required this.kuota,
     this.terdaftar = 0,
+    this.tersedia = false,
+    this.sudahMengajukan = false,
     this.batasPendaftaran,
     this.statusJadwal = 'aktif',
     required this.diterbitkanPada,
@@ -48,6 +52,8 @@ class AnnouncementData {
           json['selesai']?.toString() ?? json['jam_selesai']?.toString() ?? '',
       kuota: (json['kuota'] as num?)?.toInt() ?? 0,
       terdaftar: (json['terdaftar'] as num?)?.toInt() ?? 0,
+      tersedia: json['tersedia'] == true,
+      sudahMengajukan: json['sudah_mengajukan'] == true,
       batasPendaftaran: batas,
       statusJadwal: json['status']?.toString() ?? 'aktif',
       diterbitkanPada: diterbitkan,
@@ -66,16 +72,11 @@ class AnnouncementData {
     final now = DateTime.now();
 
     if (!isTimbangan) {
-      final batas = batasPendaftaran;
-      if (batas != null) {
-        final akhir = DateTime(batas.year, batas.month, batas.day, 23, 59, 59);
-        return now.isAfter(akhir) ? 'Sesi Ditutup' : 'Pendaftaran Dibuka';
-      }
-    }
-
-    if (mulai.isEmpty || selesai.isEmpty) {
-      final akhir = DateTime(tanggal.year, tanggal.month, tanggal.day, 23, 59);
-      return now.isAfter(akhir) ? 'Sesi Ditutup' : 'Sesi Akan Dibuka';
+      if (sudahMengajukan) return 'Sudah Mengajukan';
+      if (tersedia) return 'Pendaftaran Dibuka';
+      final hari = DateTime(tanggal.year, tanggal.month, tanggal.day);
+      final hariIni = DateTime(now.year, now.month, now.day);
+      return hari.isAfter(hariIni) ? 'Sesi Akan Dibuka' : 'Sesi Ditutup';
     }
 
     final startTime = _dateAt(tanggal, mulai);
@@ -133,6 +134,9 @@ class AnnouncementStore {
   static final ValueNotifier<Map<String, AnnouncementData>> announcements =
       ValueNotifier<Map<String, AnnouncementData>>({});
 
+  /// Pesan gagal muat terakhir (null bila sukses).
+  static final ValueNotifier<String?> error = ValueNotifier<String?>(null);
+
   /// Semua jadwal berstatus aktif untuk card pada halaman pengurus.
   static final ValueNotifier<List<AnnouncementData>> jadwalPengurus =
       ValueNotifier<List<AnnouncementData>>(<AnnouncementData>[]);
@@ -142,6 +146,8 @@ class AnnouncementStore {
   static final Map<int, List<String>> _jamPencairan = {};
 
   static AnnouncementData _dataPengurus(AnnouncementData data) {
+    // Jam pencairan yang diisi pengurus hanya hidup selama aplikasi berjalan;
+    // skema backend tidak menyimpan jam untuk pencairan.
     final jam = _jamPencairan[data.id];
     if (data.isTimbangan || jam == null) return data;
 
@@ -153,67 +159,28 @@ class AnnouncementStore {
       selesai: jam[1],
       kuota: data.kuota,
       terdaftar: data.terdaftar,
+      tersedia: data.tersedia,
+      sudahMengajukan: data.sudahMengajukan,
       batasPendaftaran: data.batasPendaftaran,
       statusJadwal: data.statusJadwal,
       diterbitkanPada: data.diterbitkanPada,
     );
   }
 
-  // Jam pelaksanaan mengikuti WIB. Backend tetap memverifikasi waktu dan antrean.
-  static bool _waktuJadwalBerlalu(AnnouncementData data) {
-    final now = DateTime.now().toUtc().add(const Duration(hours: 7));
-    final date = data.tanggal;
-    if (!data.isTimbangan) {
-      final nextDay = DateTime.utc(date.year, date.month, date.day + 1);
-      return !now.isBefore(nextDay);
-    }
-    final parts = data.selesai.replaceAll(' WIB', '').trim().split(':');
-    if (parts.length < 2) return false;
-    final hour = int.tryParse(parts[0]);
-    final minute = int.tryParse(parts[1]);
-    if (hour == null || minute == null) return false;
-    final end = DateTime.utc(date.year, date.month, date.day, hour, minute);
-    return now.isAfter(end);
-  }
-
-  /// Muat jadwal aktif dan minta backend memeriksa jadwal lewat atau penuh.
+  /// Muat jadwal aktif untuk halaman pengurus.
+  ///
+  /// Tidak lagi menutup jadwal otomatis: penutupan sesi harus berupa aksi
+  /// eksplisit pengurus agar tidak ada mutasi tersembunyi saat layar dibuka.
   static Future<String?> loadPengurus() async {
-    var res = await ApiClient.get('/jadwal?status=aktif');
+    final res = await ApiClient.get('/jadwal?status=aktif');
     if (!res.isSuccess) return res.firstError;
 
-    final awal = res.dataList.map(AnnouncementData.fromJson).toList();
-    var berubah = false;
-    for (final data in awal) {
-      final id = data.id;
-      final kuotaPenuh = data.kuota > 0 && data.terdaftar >= data.kuota;
-      if (id == null ||
-          data.statusJadwal != 'aktif' ||
-          (!kuotaPenuh && !_waktuJadwalBerlalu(data))) {
-        continue;
-      }
-      final hasil = await ApiClient.patch('/jadwal/${data.jenis}/$id', {
-        'status': 'selesai',
-      });
-      if (hasil.isSuccess) {
-        berubah = true;
-        if (!data.isTimbangan) _jamPencairan.remove(id);
-      } else if (hasil.statusCode != 422) {
-        return hasil.firstError;
-      }
-      // 422: jadwal masih memiliki antrean/pencairan yang belum selesai.
-    }
-
-    if (berubah) {
-      res = await ApiClient.get('/jadwal?status=aktif');
-      if (!res.isSuccess) return res.firstError;
-    }
     jadwalPengurus.value = List<AnnouncementData>.unmodifiable(
       res.dataList
           .map(AnnouncementData.fromJson)
           .where((data) => data.statusJadwal == 'aktif')
           .map(_dataPengurus),
     );
-    if (berubah) await load();
     return null;
   }
 
@@ -239,7 +206,12 @@ class AnnouncementStore {
   /// Ambil jadwal aktif terdekat dari backend.
   static Future<void> load() async {
     final res = await ApiClient.jadwal(upcoming: true);
-    if (!res.isSuccess) return;
+    if (!res.isSuccess) {
+      // Pertahankan data lama, tetapi jangan diam: simpan pesan untuk layar.
+      error.value = res.firstError;
+      return;
+    }
+    error.value = null;
 
     final updated = <String, AnnouncementData>{};
     for (final item in res.dataList) {
@@ -272,7 +244,11 @@ class AnnouncementStore {
       body['jam_selesai'] = announcement.selesai.replaceAll(' WIB', '').trim();
     } else {
       // Pada skema trimset, pencairan memakai batas pendaftaran, bukan jam.
-      body['batas_pendaftaran'] = tanggal;
+      final batas = announcement.tanggal;
+      body['batas_pendaftaran'] =
+          '${batas.year.toString().padLeft(4, '0')}-'
+          '${batas.month.toString().padLeft(2, '0')}-'
+          '${batas.day.toString().padLeft(2, '0')}';
     }
 
     final res = await ApiClient.terbitkanJadwal(body);
@@ -284,7 +260,7 @@ class AnnouncementStore {
       final created = AnnouncementData.fromJson(payload);
       final id = created.id;
       if (id != null) {
-        if (!announcement.isTimbangan) {
+        if (!announcement.isTimbangan && announcement.mulai.isNotEmpty) {
           _jamPencairan[id] = [announcement.mulai, announcement.selesai];
         }
         // Tampilkan hasil POST segera, termasuk jika refresh berikutnya gagal.
@@ -302,4 +278,3 @@ class AnnouncementStore {
     return null;
   }
 }
-

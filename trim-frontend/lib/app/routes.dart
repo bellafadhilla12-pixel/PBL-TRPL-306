@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+
 import 'package:trim_pbl306/features/auth/presentation/login_warga_screen.dart';
 import 'package:trim_pbl306/features/auth/presentation/whatsapp_gate_screen.dart';
 import 'package:trim_pbl306/features/pengurus/presentation/kelola_antrian_pengumuman_screen.dart';
@@ -51,20 +52,29 @@ class AppNavigator {
 
   /// Tujuan setelah login berhasil untuk role warga.
   static void keBerandaWarga(BuildContext context, {required bool joined}) {
-    Navigator.pushReplacementNamed(
-      context,
-      joined ? AppRoutes.berandaWarga : AppRoutes.whatsappGate,
-    );
+    Navigator.pushReplacementNamed(context, ruteWarga(joined: joined));
+  }
+
+  static String ruteWarga({required bool joined}) =>
+      joined ? AppRoutes.berandaWarga : AppRoutes.whatsappGate;
+
+  static String ruteUntukRole(String? role) {
+    return switch (role) {
+      'pengurus' => AppRoutes.verifikasiPengurus,
+      'ubs' => AppRoutes.profilUbs,
+      'warga' => AppRoutes.whatsappGate,
+      _ => AppRoutes.login,
+    };
   }
 
   /// Tujuan setelah login berhasil berdasarkan role backend.
   static void berdasarkanRole(BuildContext context, String role) {
-    final tujuan = switch (role) {
-      'pengurus' => AppRoutes.verifikasiPengurus,
-      'ubs' => AppRoutes.profilUbs,
-      _ => AppRoutes.whatsappGate,
-    };
-    Navigator.pushReplacementNamed(context, tujuan);
+    Navigator.pushReplacementNamed(context, ruteUntukRole(role));
+  }
+
+  /// Ganti seluruh riwayat navigasi (dipakai saat memulihkan sesi).
+  static void bukaAwal(BuildContext context, String route) {
+    Navigator.of(context).pushNamedAndRemoveUntil(route, (r) => false);
   }
 
   /// Kembali ke halaman login dan bersihkan seluruh riwayat navigasi.

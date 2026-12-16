@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trim_pbl306/app/routes.dart';
 
 import 'package:trim_pbl306/core/network/api_client.dart';
@@ -177,7 +177,7 @@ class _LoginScreenWargaState extends State<LoginScreenWarga> {
               children: [
                 const SizedBox(height: 8),
                 const Text(
-                  'Welcome\nBack!',
+                  'Selamat\nDatang!',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 32,

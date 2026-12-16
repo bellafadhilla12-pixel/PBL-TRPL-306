@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
@@ -281,6 +281,7 @@ class _KelolaAntrianPengumumanScreenState
             'alamat': (w['alamat'] ?? '-').toString(),
             'nominal':
                 'Rp ${_formatAngka((p['nominal'] as num?)?.toInt() ?? 0)}',
+            'boleh_bayar': (p['boleh_bayar'] == true).toString(),
             'status': 'Diajukan',
           });
         }
@@ -831,6 +832,13 @@ class _KelolaAntrianPengumumanScreenState
               ),
             ),
             IconButton(
+              tooltip: 'Tutup sesi',
+              onPressed: _mutasiJadwal || _memuatJadwal || jadwal.id == null
+                  ? null
+                  : () => _tutupSesi(jadwal),
+              icon: const Icon(Icons.lock_clock, color: green),
+            ),
+            IconButton(
               tooltip: 'Hapus jadwal',
               onPressed: _mutasiJadwal || _memuatJadwal || jadwal.id == null
                   ? null
@@ -851,6 +859,58 @@ class _KelolaAntrianPengumumanScreenState
       ],
     ),
   );
+
+  /// Tutup sesi tanpa menghapus riwayat: PATCH status=selesai.
+  ///
+  /// Backend menolak (422) bila masih ada antrean/pencairan yang belum
+  /// selesai; pesan dari server ditampilkan apa adanya.
+  Future<void> _tutupSesi(AnnouncementData jadwal) async {
+    if (_mutasiJadwal || _memuatJadwal) return;
+
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tutup Sesi?'),
+        content: Text(
+          'Sesi ${jadwal.isTimbangan ? 'penimbangan' : 'pencairan'} tanggal '
+          '${_formatTanggal(jadwal.tanggal)} akan ditutup (selesai). '
+          'Riwayat antrean tetap tersimpan.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || yakin != true) return;
+
+    setState(() => _mutasiJadwal = true);
+    try {
+      final res = await ApiClient.patch(
+        '/jadwal/${jadwal.jenis}/${jadwal.id}',
+        {'status': 'selesai'},
+      );
+      if (!mounted) return;
+      if (!res.isSuccess) {
+        _message(res.firstError);
+        return;
+      }
+      _message('Sesi berhasil ditutup.');
+    } finally {
+      if (mounted) {
+        setState(() => _mutasiJadwal = false);
+        await _muatJadwal();
+        if (mounted) await _muatAntrean();
+      }
+    }
+  }
 
   Future<void> _hapusJadwal(AnnouncementData jadwal) async {
     if (_mutasiJadwal || _memuatJadwal) return;
@@ -1274,6 +1334,13 @@ class _KelolaAntrianPengumumanScreenState
           _infoChip(item['kode'] ?? '-'),
           const SizedBox(width: 5),
           _action('Input', () => _bukaInputTimbang(item)),
+          IconButton(
+            tooltip: 'Batalkan antrean',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            icon: const Icon(Icons.close, size: 16, color: Colors.red),
+            onPressed: () => _batalkanAntrean(item),
+          ),
         ] else ...[
           _moneyChip(item['nominal'] ?? '-'),
           const SizedBox(width: 5),
@@ -1292,18 +1359,19 @@ class _KelolaAntrianPengumumanScreenState
                 _tolakDana(item);
               }
             },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: 'setujui',
-                child: Row(
-                  children: [
-                    Icon(Icons.check_circle_outline, size: 18),
-                    SizedBox(width: 8),
-                    Text('Setujui'),
-                  ],
+            itemBuilder: (context) => [
+              if (item['boleh_bayar'] == 'true')
+                const PopupMenuItem(
+                  value: 'setujui',
+                  child: Row(
+                    children: [
+                      Icon(Icons.payments_outlined, size: 18),
+                      SizedBox(width: 8),
+                      Text('Bayar & Selesaikan'),
+                    ],
+                  ),
                 ),
-              ),
-              PopupMenuItem(
+              const PopupMenuItem(
                 value: 'tolak',
                 child: Row(
                   children: [
@@ -1411,6 +1479,7 @@ class _KelolaAntrianPengumumanScreenState
       mulai: mulai,
       selesai: selesai,
       kuota: timbangan ? kapasitasWarga : kuotaPencairan,
+      batasPendaftaran: tanggal,
       diterbitkanPada: DateTime.now(),
     );
 
@@ -1503,6 +1572,53 @@ class _KelolaAntrianPengumumanScreenState
     await _muatJadwal();
   }
 
+  /// Batalkan satu antrean menunggu (PATCH /antrean/{id}/status batal).
+  Future<void> _batalkanAntrean(Map<String, String> item) async {
+    final id = int.tryParse(item['id'] ?? '');
+    if (id == null || id <= 0) {
+      _message('ID antrean tidak tersedia.');
+      return;
+    }
+
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Batalkan Antrean?'),
+        content: Text(
+          'Antrean ${item['kode'] ?? ''} atas nama ${item['nama']} akan '
+          'dibatalkan. Warga dapat mendaftar ulang selama sesi masih aktif.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Ya, Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || yakin != true) return;
+
+    final res = await ApiClient.patch('/antrean/$id/status', {
+      'status': 'batal',
+    });
+    if (!mounted) return;
+    if (!res.isSuccess) {
+      _message(res.firstError);
+      return;
+    }
+
+    ++_generasiAntrean;
+    setState(() => antreanTimbang.removeWhere((a) => a['id'] == item['id']));
+    await _muatAntrean();
+    _message('Antrean ${item['nama']} dibatalkan.');
+  }
+
   Future<void> _selesaikanDana(Map<String, String> item) async {
     final id = int.tryParse(item['pencairan_id'] ?? '');
 
@@ -1528,7 +1644,7 @@ class _KelolaAntrianPengumumanScreenState
       return;
     }
 
-    _message('Status pencairan ${item['nama']} diubah menjadi selesai.');
+    _message('Pencairan ${item['nama']} dibayar dan selesai.');
   }
 
   Future<void> _tolakDana(Map<String, String> item) async {
@@ -1597,4 +1713,3 @@ class _KelolaAntrianPengumumanScreenState
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 }
-

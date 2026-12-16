@@ -25,6 +25,20 @@ class ApiConfig {
   /// Biarkan kosong agar memakai dart-define atau default platform.
   static String? overrideBaseUrl;
 
+  static String? fotoKatalogUrl(String? foto) {
+    if (foto == null || foto.trim().isEmpty) return null;
+    final uri = Uri.tryParse(foto.trim());
+    if (uri == null) return null;
+    if (uri.hasScheme) {
+      return uri.scheme == 'http' || uri.scheme == 'https'
+          ? uri.toString()
+          : null;
+    }
+    return Uri.parse(baseUrl)
+        .resolve('/${uri.toString().replaceFirst(RegExp(r'^/+'), '')}')
+        .toString();
+  }
+
   static String get baseUrl {
     final runtimeUrl = overrideBaseUrl;
     if (runtimeUrl != null && runtimeUrl.isNotEmpty) return runtimeUrl;

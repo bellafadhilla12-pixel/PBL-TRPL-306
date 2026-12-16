@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trim_pbl306/core/utils/formatters.dart';
 
 
@@ -52,7 +52,10 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
     if (!mounted) return;
 
     final sesi = AnnouncementStore.announcements.value['timbangan'];
-    if (sesi?.id == null) return;
+    if (sesi?.id == null) {
+      if (mounted) setState(() => _memuatSlot = false);
+      return;
+    }
 
     setState(() => _memuatSlot = true);
 
@@ -513,7 +516,7 @@ class _AntreanTimbangScreenState extends State<AntreanTimbangScreen> {
 
                 Text(
                   'Pilih jam penimbangan agar tidak menumpuk di posko. '
-                  'Setiap slot memiliki kuota maksimal 5 warga.',
+                  'Kuota mengikuti kapasitas sesi dari pengurus.',
 
                   style: TextStyle(
                     fontWeight: FontWeight.w500,

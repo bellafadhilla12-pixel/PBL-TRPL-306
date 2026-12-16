@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:trim_pbl306/app/widgets/role_bottom_nav.dart';
 import 'package:trim_pbl306/core/utils/formatters.dart';
 
-
 import 'package:trim_pbl306/core/network/api_client.dart';
+import 'package:trim_pbl306/core/stores/announcement_store.dart';
 import 'package:trim_pbl306/core/services/laporan_export_service.dart';
 import 'package:trim_pbl306/core/widgets/tombol_ekspor.dart';
 import 'package:trim_pbl306/features/warga/presentation/profil_warga_screen.dart';
@@ -196,107 +196,6 @@ class _DompetPageState extends State<DompetPage> {
     return buf.toString();
   }
 
-  void _pesan(String teks) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(teks)));
-  }
-
-  Widget _tombolCairkan() => SizedBox(
-    width: double.infinity,
-    child: OutlinedButton.icon(
-      onPressed: _saldoTersedia <= 0 ? null : _ajukanPencairan,
-      icon: const Icon(Icons.payments_outlined, color: darkGreen, size: 20),
-      label: const Text(
-        'Ajukan Pencairan',
-        style: TextStyle(
-          color: darkGreen,
-          fontWeight: FontWeight.bold,
-          fontSize: 13,
-        ),
-      ),
-      style: OutlinedButton.styleFrom(
-        backgroundColor: cardWhite,
-        disabledForegroundColor: Colors.black38,
-        side: BorderSide(
-          color: _saldoTersedia <= 0 ? Colors.black26 : darkGreen,
-          width: 1.2,
-        ),
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
-    ),
-  );
-
-  Future<void> _ajukanPencairan() async {
-    final controller = TextEditingController();
-
-    final nominal = await showDialog<num>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Ajukan Pencairan'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Saldo tersedia: Rp ${_angka(_saldoTersedia)}',
-              style: const TextStyle(fontSize: 12.5),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Nominal',
-                prefixText: 'Rp ',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Batal'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final value = num.tryParse(
-                controller.text.replaceAll('.', '').replaceAll(',', '').trim(),
-              );
-              Navigator.pop(dialogContext, value);
-            },
-            child: const Text('Kirim'),
-          ),
-        ],
-      ),
-    );
-
-    if (nominal == null) return;
-
-    if (nominal < 1000) {
-      _pesan('Nominal pencairan minimal Rp 1.000.');
-      return;
-    }
-
-    if (nominal > _saldoTersedia) {
-      _pesan('Nominal melebihi saldo tersedia');
-      return;
-    }
-
-    try {
-      final res = await ApiClient.ajukanPencairan(nominal: nominal);
-      if (!mounted) return;
-
-      _pesan(res.isSuccess ? res.message : res.firstError);
-
-      if (res.isSuccess) await _muatDompet();
-    } catch (_) {
-      _pesan('Gagal mengirim pengajuan. Cek koneksi server.');
-    }
-  }
-
   Future<void> _pilihBulan({
     required String aktif,
     required ValueChanged<String> onPilih,
@@ -363,7 +262,6 @@ class _DompetPageState extends State<DompetPage> {
               const SizedBox(height: 14),
               _saldoCard(),
               const SizedBox(height: 12),
-              _tombolCairkan(),
               const SizedBox(height: 22),
               const Text(
                 'Riwayat Setor Sampah',
@@ -837,6 +735,37 @@ class _DompetPageState extends State<DompetPage> {
   }
 
   // ====== ITEM PENCAIRAN ======
+  Future<void> _batalkanPencairan(int id) async {
+    final setuju = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Batalkan Pengajuan?'),
+        content: const Text(
+          'Saldo tersedia akan dikembalikan. Pengajuan ulang pada jadwal yang sama tidak bisa dilakukan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Kembali'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Batalkan Pengajuan'),
+          ),
+        ],
+      ),
+    );
+    if (setuju != true || !mounted) return;
+    final res = await ApiClient.patch('/pencairan/$id/batal', {});
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(res.isSuccess ? res.message : res.firstError)),
+    );
+    if (res.isSuccess) {
+      await Future.wait([_muatDompet(), AnnouncementStore.load()]);
+    }
+  }
+
   Widget _itemPencairan(_Pencairan p) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
     decoration: BoxDecoration(
@@ -895,6 +824,11 @@ class _DompetPageState extends State<DompetPage> {
             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
           ),
         ),
+        if (p.bisaBatal && p.id != null)
+          TextButton(
+            onPressed: () => _batalkanPencairan(p.id!),
+            child: const Text('Batalkan Pengajuan'),
+          ),
       ],
     ),
   );
@@ -1023,6 +957,8 @@ class _Setoran {
 }
 
 class _Pencairan {
+  final int? id;
+  final bool bisaBatal;
   final String nominal;
   final String tanggal;
   final String status;
@@ -1032,6 +968,8 @@ class _Pencairan {
     this.nominal,
     this.tanggal, {
     this.status = 'Berhasil',
+    this.id,
+    this.bisaBatal = false,
     this.bulan = '',
   });
 
@@ -1045,6 +983,8 @@ class _Pencairan {
       _formatNominal((json['nominal'] as num?)?.toInt() ?? 0),
       _formatTanggal(tanggal),
       status: statusLabel,
+      id: (json['id_pencairan'] as num?)?.toInt(),
+      bisaBatal: status == 'diajukan' || status == 'disetujui',
       bulan: _bulanLabel(tanggal),
     );
   }
@@ -1067,11 +1007,9 @@ const List<String> _namaBulanPanjang = [
 
 String _formatNominal(int nilai) => Formatters.angka(nilai);
 
-String _formatTanggal(DateTime? tanggal) =>
-    Formatters.tanggalPanjang(tanggal);
+String _formatTanggal(DateTime? tanggal) => Formatters.tanggalPanjang(tanggal);
 
 String _bulanLabel(DateTime? tanggal) {
   if (tanggal == null) return '';
   return '${_namaBulanPanjang[tanggal.month - 1]} ${tanggal.year}';
 }
-
