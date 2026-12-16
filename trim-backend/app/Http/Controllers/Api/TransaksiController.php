@@ -160,21 +160,59 @@ class TransaksiController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+
         $user = $request->user();
 
-        $items = TransaksiPenimbangan::with($this->relations())
+        $query = TransaksiPenimbangan::with($this->relations())
             ->when($user->isRole('warga'), function ($q) use ($user) {
                 $warga = $user->warga;
-                $q->whereHas('antrian', fn ($a) => $a->where('id_warga', $warga?->id_warga ?? 0));
+
+                $q->whereHas(
+                    'antrian',
+                    fn ($a) => $a->where(
+                        'id_warga',
+                        $warga?->id_warga ?? 0
+                    )
+                );
             })
-            ->when($request->query('warga_id'), fn ($q, $id) => $q->whereHas(
-                'antrian',
-                fn ($a) => $a->where('id_warga', $id)
-            ))
-            ->when($request->query('dari'), fn ($q, $dari) => $q->whereDate('tanggal_transaksi', '>=', $dari))
-            ->when($request->query('sampai'), fn ($q, $sampai) => $q->whereDate('tanggal_transaksi', '<=', $sampai))
+            ->when(
+                $request->query('warga_id'),
+                fn ($q, $id) => $q->whereHas(
+                    'antrian',
+                    fn ($a) => $a->where('id_warga', $id)
+                )
+            )
+            ->when(
+                $request->query('dari'),
+                fn ($q, $dari) => $q->whereDate('tanggal_transaksi', '>=', $dari)
+            )
+            ->when(
+                $request->query('sampai'),
+                fn ($q, $sampai) => $q->whereDate('tanggal_transaksi', '<=', $sampai)
+            )
             ->orderByDesc('tanggal_transaksi')
-            ->orderByDesc('id_transaksi')
+            ->orderByDesc('id_transaksi');
+
+        // Pagination untuk kebutuhan laporan periode panjang.
+        if ($request->has('page')) {
+            $page = $query->simplePaginate(200);
+
+            return response()->json([
+                'data' => $page->getCollection()
+                    ->map(fn (TransaksiPenimbangan $t) => $this->payload($t)),
+                'meta' => [
+                    'current_page' => $page->currentPage(),
+                    'has_more' => $page->hasMorePages(),
+                    'per_page' => $page->perPage(),
+                ],
+            ]);
+        }
+
+        // Pertahankan respons endpoint lama.
+        $items = $query
             ->limit(200)
             ->get()
             ->map(fn (TransaksiPenimbangan $t) => $this->payload($t));

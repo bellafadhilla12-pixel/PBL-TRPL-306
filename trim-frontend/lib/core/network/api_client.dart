@@ -311,11 +311,56 @@ class ApiClient {
   // -------------------------------------------------------------------
   // Transaksi & dompet
   // -------------------------------------------------------------------
-  static Future<ApiResponse> transaksi({String? dari, String? sampai}) {
+  static Future<ApiResponse> transaksi({
+    String? dari,
+    String? sampai,
+    int? page,
+  }) {
     final params = <String>[];
+
     if (dari != null) params.add('dari=$dari');
     if (sampai != null) params.add('sampai=$sampai');
+    if (page != null) params.add('page=$page');
+
     return get('/transaksi${params.isEmpty ? '' : '?${params.join('&')}'}');
+  }
+
+  static Future<ApiResponse> transaksiRekap({
+    required String dari,
+    required String sampai,
+  }) async {
+    final items = <Map<String, dynamic>>[];
+    var halaman = 1;
+
+    while (true) {
+      final response = await transaksi(
+        dari: dari,
+        sampai: sampai,
+        page: halaman,
+      );
+
+      if (!response.isSuccess) {
+        return response;
+      }
+
+      final meta = response.body['meta'];
+
+      if (meta is! Map || meta['has_more'] is! bool) {
+        return ApiResponse(502, {
+          'message': 'Informasi pagination rekap tidak tersedia.',
+        });
+      }
+
+      items.addAll(response.dataList);
+
+      if (meta['has_more'] == false) {
+        break;
+      }
+
+      halaman++;
+    }
+
+    return ApiResponse(200, {'data': items});
   }
 
   static Future<ApiResponse> dompet() => get('/dompet');

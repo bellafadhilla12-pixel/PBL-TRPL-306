@@ -217,7 +217,7 @@ class _LoginScreenWargaState extends State<LoginScreenWarga> {
                       Icon(Icons.person_outline, color: Colors.white),
                       SizedBox(width: 8),
                       Text(
-                        'Login',
+                        'Log in',
                         style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w600,
@@ -301,7 +301,7 @@ class _LoginScreenWargaState extends State<LoginScreenWarga> {
                             ),
                           )
                         : const Text(
-                            'Log In',
+                            'Log in',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,

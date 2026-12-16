@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Pencairan;
 use App\Models\TransaksiPenimbangan;
 use App\Models\Warga;
+use App\Support\KategoriSampah as KelompokSampah;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -85,8 +86,8 @@ class RekapController extends Controller
             ->join('kategori_sampah as k', 'k.id_kategori', '=', 'd.id_kategori')
             ->where('transaksi_penimbangan.status', 'sukses')
             ->whereBetween('transaksi_penimbangan.tanggal_transaksi', [$awal, $akhir])
-            ->groupBy('k.id_kategori', 'k.nama_kategori')
-            ->selectRaw('k.id_kategori as kategori_id, k.nama_kategori as kategori,
+            ->groupBy('k.id_kategori', 'k.nama_kategori', 'k.kelompok')
+            ->selectRaw('k.id_kategori as kategori_id, k.nama_kategori as kategori, k.kelompok as kelompok,
                 SUM(d.berat) as total_berat_kg,
                 SUM(d.subtotal) as total_nilai')
             ->orderByDesc('total_nilai')
@@ -94,16 +95,21 @@ class RekapController extends Controller
 
         $totalNilai = (float) $rows->sum('total_nilai');
 
-        $items = $rows->map(fn ($r) => [
-            'kategori_id' => (int) $r->kategori_id,
-            'kategori' => $r->kategori,
-            'warna' => $this->warnaKategori((string) $r->kategori),
-            'total_berat_kg' => (float) $r->total_berat_kg,
-            'total_nilai' => (float) $r->total_nilai,
-            'persentase' => $totalNilai > 0
-                ? round((float) $r->total_nilai / $totalNilai * 100, 1)
-                : 0,
-        ]);
+        $items = $rows->map(function ($r) {
+            $kelompok = KelompokSampah::label((string) $r->kelompok);
+
+            return [
+                'kategori_id' => (int) $r->kategori_id,
+                'kategori' => $r->kategori,
+                'kelompok' => $kelompok,
+                'warna' => $this->warnaKategori($kelompok),
+                'total_berat_kg' => (float) $r->total_berat_kg,
+                'total_nilai' => (float) $r->total_nilai,
+                'persentase' => $totalNilai > 0
+                    ? round((float) $r->total_nilai / $totalNilai * 100, 1)
+                    : 0,
+            ];
+        });
 
         return [
             'periode' => [
@@ -171,13 +177,13 @@ class RekapController extends Controller
         return [$awal, $akhir];
     }
 
-    private function warnaKategori(string $nama): string
+    private function warnaKategori(string $kelompok): string
     {
-        return match (strtolower($nama)) {
-            'plastik' => '#2E7D32',
-            'logam' => '#1565C0',
-            'kertas', 'kertas/kardus', 'kertas & kardus' => '#EF6C00',
-            'limbah' => '#C62828',
+        return match ($kelompok) {
+            'Plastik' => '#2E7D32',
+            'Kertas & Kardus' => '#EF6C00',
+            'Limbah' => '#C62828',
+            'Logam' => '#1565C0',
             default => '#6D4C41',
         };
     }
