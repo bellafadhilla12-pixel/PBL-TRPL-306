@@ -782,8 +782,8 @@ class _BerandaWargaScreenState extends State<BerandaWargaScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Text(
-                'Kamu sudah pernah mengajukan pada jadwal ini. '
-                'Satu jadwal hanya menerima satu pengajuan per warga.',
+                'Kamu telah mengajukan pancairan dana. '
+                'Silahkan datang ketempat sesuai jadwal yang diumumkan.',
                 style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
               ),
             )
