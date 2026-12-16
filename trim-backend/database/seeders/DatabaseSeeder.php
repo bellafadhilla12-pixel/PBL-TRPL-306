@@ -19,7 +19,6 @@ use App\Support\KategoriSampah as KelompokSampah;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
@@ -32,11 +31,14 @@ class DatabaseSeeder extends Seeder
         // Password dibuat acak (bukan kredensial default) lalu ditulis ke
         // storage/security/demo-users.local.json yang tidak di-commit.
         // -----------------------------------------------------------------
+        // Karakter aman dipakai dari charset tanpa `\`, `"`, `'`, dan backtick,
+        // supaya nilai di demo-users.local.json bisa di-copy apa adanya (JSON
+        // tidak perlu meng-escape karakter tsb, jadi tidak ada jebakan "\\").
         $demoPasswords = [
-            'pengurus' => Str::password(20),
-            'ubs' => Str::password(20),
-            '081234567890' => Str::password(20),
-            '081234567891' => Str::password(20),
+            'pengurus' => $this->safePassword(20),
+            'ubs' => $this->safePassword(20),
+            '081234567890' => $this->safePassword(20),
+            '081234567891' => $this->safePassword(20),
         ];
 
         $pengurusUser = User::create([
@@ -273,22 +275,22 @@ class DatabaseSeeder extends Seeder
         // -----------------------------------------------------------------
         $jadwalCairPending = JadwalPencairan::create([
             'id_pengurus' => $pengurus->id_pengurus,
-            'tanggal_pencairan' => today()->addDays(5),
-            'batas_pendaftaran' => today()->addDays(5),
+            'tanggal_pencairan' => today(),
+            'batas_pendaftaran' => today(),
             'kuota' => 20,
             'status' => 'aktif',
         ]);
 
         $jadwalCairSelesai = JadwalPencairan::create([
             'id_pengurus' => $pengurus->id_pengurus,
-            'tanggal_pencairan' => today()->addDays(10),
-            'batas_pendaftaran' => today()->addDays(10),
+            'tanggal_pencairan' => today(),
+            'batas_pendaftaran' => today(),
             'kuota' => 20,
             'status' => 'aktif',
         ]);
 
         // Jadwal tambahan yang belum dipakai warga demo, agar tombol
-        // "Ajukan Pencairan" tetap bisa didemokan.
+        // "Sesi Akan Dibuka" bisa didemokan.
         JadwalPencairan::create([
             'id_pengurus' => $pengurus->id_pengurus,
             'tanggal_pencairan' => today()->addDays(15),
@@ -302,7 +304,7 @@ class DatabaseSeeder extends Seeder
             'id_jadwal_pencairan' => $jadwalCairPending->id_jadwal_pencairan,
             'jumlah' => 5000,
             'catatan' => 'Pengajuan contoh',
-            'tanggal_pengajuan' => today()->subDay(),
+            'tanggal_pengajuan' => now(),
         ]);
 
         $selesai = Pencairan::create([
@@ -310,7 +312,7 @@ class DatabaseSeeder extends Seeder
             'id_jadwal_pencairan' => $jadwalCairSelesai->id_jadwal_pencairan,
             'jumlah' => 10000,
             'catatan' => 'Pencairan contoh',
-            'tanggal_pengajuan' => today()->subDays(3),
+            'tanggal_pengajuan' => now(),
         ]);
 
         $selesai->update([
@@ -338,6 +340,25 @@ class DatabaseSeeder extends Seeder
         $this->command?->info('Seeder trimset selesai.');
         $this->command?->info('Password akun demo (acak) ditulis ke: '.$demoFile);
         $this->command?->info('File tersebut sudah di-gitignore; jangan di-commit.');
+    }
+
+    /**
+     * Password acak dari charset yang aman di-copy dari JSON.
+     *
+     * Karakter `\`, `"`, `'`, dan backtick sengaja tidak dipakai karena
+     * membingungkan saat disalin dari file atau shell.
+     */
+    private function safePassword(int $length = 20): string
+    {
+        $alphabet = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+            .'!@#$%^&*()-_=+[]{};:,.?/';
+
+        $password = '';
+        for ($i = 0; $i < $length; $i++) {
+            $password .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+
+        return $password;
     }
 
     private function buatTransaksi(
