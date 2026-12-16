@@ -1,5 +1,13 @@
 # TRIM API (Laravel 13) — Database `trimset`
 
+## Aturan operasional terkini
+
+- Pengajuan pencairan hanya pada tanggal pelaksanaan (hari H), minimum Rp1.000. Aturan H-2 tidak berlaku lagi. Warga mengajukan dari kartu jadwal di Beranda; Dompet menampilkan saldo dan riwayat.
+- Pengurus baru bisa membayar mulai hari H. API menolak pengajuan atau pembayaran di luar aturan, meski dipanggil langsung. Aturan yang sama dijaga trigger `before_pencairan_insert`/`before_pencairan_update`; jalankan migrasi `2026_12_16_100000_align_pencairan_trigger_with_same_day_rule` pada database lama.
+- Backend lokal standar memakai port `3000`. Cek `GET /api/health`; jika memakai `3333`, jalankan server pada port itu dan samakan `API_BASE_URL` di Flutter.
+- Foto katalog membutuhkan `php artisan storage:link` di setiap mesin baru; tanpa symlink itu `/storage/...` akan 404.
+- PHP runtime memakai `trim_app`; migrasi dan seed demo memakai `trim_admin`. Jangan seed atau reset database berisi data nyata.
+
 Backend REST API untuk aplikasi Flutter **TRIM** (Tempat Rekapitulasi dan Informasi Manajemen Sampah). Folder ini terpisah dari aplikasi Flutter dan hanya melayani JSON API.
 
 - **Framework:** Laravel 13 / PHP 8.3
@@ -85,6 +93,12 @@ Cek server:
 curl http://127.0.0.1:3000/api/health
 ```
 
+> Trigger MySQL dibuat ulang oleh migrasi. Bila server mengaktifkan binary
+> logging, akun migrasi butuh `SUPER` atau jalankan sekali sebagai root:
+> `SET PERSIST log_bin_trust_function_creators = 1;`. Migrasi trigger terbaru
+> memakai nama percobaan lebih dulu, sehingga trigger lama tidak hilang bila
+> `CREATE TRIGGER` ditolak server.
+
 > **PENTING:** jangan menjalankan `php artisan migrate:fresh`.
 > Perintah itu akan **menghapus seluruh tabel `trimset`** dan hanya menyisakan
 > `personal_access_tokens`. Reset data demo yang benar cukup:
@@ -95,6 +109,20 @@ curl http://127.0.0.1:3000/api/health
 >
 > Seeder memakai `TRUNCATE` pada tabel data (bukan `DROP`), sehingga skema dan
 > 18 trigger tetap utuh.
+
+### 2.4 Foto katalog sampah
+
+Foto katalog disimpan pada disk `public` (`storage/app/public/katalog`) dan
+disajikan lewat symlink `public/storage`. Setelah clone atau pindah mesin,
+jalankan sekali:
+
+```bash
+php artisan storage:link
+```
+
+Tanpa symlink tersebut, `foto_url` (`/storage/katalog/...`) akan 404 walau
+upload berhasil. Folder `public/storage` bersifat lokal (gitignored), jadi
+langkah ini wajib di setiap mesin baru.
 
 ---
 

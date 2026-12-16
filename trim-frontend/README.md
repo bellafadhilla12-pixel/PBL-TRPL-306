@@ -1,5 +1,12 @@
 # TRIM — Trash Recycling Information and Management
 
+## Aturan operasional terkini
+
+- Pengajuan pencairan hanya pada tanggal pelaksanaan (hari H), minimum Rp1.000. Aturan H-2 tidak berlaku lagi. Warga mengajukan dari kartu jadwal di Beranda; Dompet menampilkan saldo dan riwayat.
+- Pengurus baru bisa membayar mulai hari H. API menolak pengajuan atau pembayaran di luar aturan, meski dipanggil langsung.
+- Backend lokal standar memakai port `3000`. Cek `GET /api/health`; jika memakai `3333`, jalankan server pada port itu dan samakan `API_BASE_URL` di Flutter.
+- PHP runtime memakai `trim_app`; migrasi dan seed demo memakai `trim_admin`. Jangan seed atau reset database berisi data nyata.
+
 Aplikasi pengelolaan bank sampah untuk warga, pengurus, dan UBS (pengepul mitra).
 Project terdiri dari dua bagian yang terpisah:
 
@@ -49,15 +56,15 @@ DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_DATABASE=trimset
-DB_USERNAME=root
-DB_PASSWORD=
+DB_USERNAME=trim_app
+DB_PASSWORD=<password-akun-trim_app>
 ```
 
 Lalu:
 
 ```bash
-php artisan migrate --force
-php artisan db:seed --force
+powershell -File .\scripts\migrate.ps1 --force
+powershell -File .\scripts\seed.ps1
 php artisan serve --host=0.0.0.0 --port=3000
 ```
 
@@ -92,7 +99,7 @@ Contoh menjalankan di HP fisik:
 flutter run --dart-define=API_BASE_URL=http://192.168.1.10:3000/api
 ```
 
-Server harus berjalan di port `3000`.
+Port default `3000`; port alternatif harus sama antara Laravel dan `API_BASE_URL`. Gunakan bind LAN hanya untuk pengujian HP pada jaringan tepercaya.
 
 ---
 
