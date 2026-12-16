@@ -97,6 +97,7 @@ class RekapController extends Controller
         $items = $rows->map(fn ($r) => [
             'kategori_id' => (int) $r->kategori_id,
             'kategori' => $r->kategori,
+            'kelompok' => $this->kelompokKategori((string) $r->kategori),
             'warna' => $this->warnaKategori((string) $r->kategori),
             'total_berat_kg' => (float) $r->total_berat_kg,
             'total_nilai' => (float) $r->total_nilai,
@@ -171,14 +172,29 @@ class RekapController extends Controller
         return [$awal, $akhir];
     }
 
+    private function kelompokKategori(string $nama): string
+    {
+        // Katalog saat ini menyimpan jenis sampah, bukan kolom kelompok induk.
+        $nama = strtolower(trim($nama));
+
+        // Cocokkan limbah khusus lebih dahulu, lalu logam, kertas, plastik.
+        return match (true) {
+            preg_match('/aki|baterai|jelantah|obat|limbah|elektronik/', $nama) === 1 => 'Limbah',
+            preg_match('/logam|aluminium|alumunium|kaleng|besi|baja|tembaga|kuningan|seng|stainless|alumun|alma/', $nama) === 1 => 'Logam',
+            preg_match('/kertas|kardus|karton|koran|buku|hvs|majalah/', $nama) === 1 => 'Kertas & Kardus',
+            preg_match('/plastik|gelas cup|ember|galon|tutup botol|botol|kresek|kantong|kaset cd|hdpe|pet|pvc|polipropilen|sedotan|polypro/', $nama) === 1 => 'Plastik',
+            // Kelompok tampilan untuk nama baru yang belum dikenali.
+            default => 'Limbah',
+        };
+    }
+
     private function warnaKategori(string $nama): string
     {
-        return match (strtolower($nama)) {
-            'plastik' => '#2E7D32',
-            'logam' => '#1565C0',
-            'kertas', 'kertas/kardus', 'kertas & kardus' => '#EF6C00',
-            'limbah' => '#C62828',
-            default => '#6D4C41',
+        return match ($this->kelompokKategori($nama)) {
+            'Plastik' => '#2E7D32',
+            'Kertas & Kardus' => '#EF6C00',
+            'Limbah' => '#C62828',
+            'Logam' => '#1565C0',
         };
     }
 }

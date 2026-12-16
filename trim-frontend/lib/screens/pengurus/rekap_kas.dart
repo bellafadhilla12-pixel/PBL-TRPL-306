@@ -27,6 +27,7 @@ String formatRupiah(int value) {
 class TransaksiKas {
   final String nama;
   final String bulan;
+  final DateTime? tanggal;
   final String waktu;
   final int nominal;
   final bool disetujui;
@@ -34,6 +35,7 @@ class TransaksiKas {
   TransaksiKas({
     required this.nama,
     required this.bulan,
+    this.tanggal,
     required this.waktu,
     required this.nominal,
     required this.disetujui,
@@ -50,14 +52,19 @@ class RekapKasPage extends StatefulWidget {
 }
 
 class _RekapKasPageState extends State<RekapKasPage> {
-  String bulanDipilih = 'Semua Bulan';
+  int _bulanDipilih = 0;
+  int _tahunDipilih = DateTime.now().year;
   bool tampilSemua = false;
+  bool _memuat = false;
+  String? _errorRekap;
+  bool _errorSaldo = false;
+  int _nomorPermintaan = 0;
 
   List<TransaksiKas> transaksi = [];
 
   int _saldoKas = 0;
 
-  List<String> daftarBulan = const [
+  static const List<String> _daftarBulan = [
     'Semua Bulan',
     'Januari',
     'Februari',
@@ -79,72 +86,92 @@ class _RekapKasPageState extends State<RekapKasPage> {
     _muatKas();
   }
 
+  String get _labelPeriode => '${_daftarBulan[_bulanDipilih]} $_tahunDipilih';
+
   Future<void> _muatKas() async {
+    if (!mounted) return;
+    final nomorPermintaan = ++_nomorPermintaan;
+    setState(() {
+      _memuat = true;
+      _errorRekap = null;
+    });
+
     try {
       final hasil = await Future.wait([
+        // Endpoint ini mengembalikan semua pencairan yang boleh dilihat.
         ApiClient.get('/pencairan'),
+        // Pertahankan perhitungan kartu saldo seperti versi sebelumnya.
         ApiClient.rekapKas(),
       ]);
-      if (!mounted) return;
+      if (!mounted || nomorPermintaan != _nomorPermintaan) return;
 
       final res = hasil[0];
-      if (res.isSuccess) {
-        final items = res.dataList.map((p) {
-          final waktu = DateTime.tryParse(p['diajukan_pada']?.toString() ?? '');
-          final warga = p['warga'];
-          return TransaksiKas(
-            nama: warga is Map ? (warga['nama'] ?? '-').toString() : '-',
-            bulan: _namaBulan(waktu?.month),
-            waktu: waktu == null
-                ? '-'
-                : '${waktu.hour.toString().padLeft(2, '0')}:'
-                      '${waktu.minute.toString().padLeft(2, '0')}',
-            nominal: (p['nominal'] as num?)?.toInt() ?? 0,
-            disetujui: [
-              'disetujui',
-              'selesai',
-            ].contains(p['status']?.toString()),
-          );
-        }).toList();
-
-        setState(() => transaksi = items);
-      }
-
       final rekap = hasil[1];
-      if (rekap.isSuccess) {
-        final saldo = (rekap.data?['saldo'] as num?)?.toInt() ?? 0;
-        setState(() => _saldoKas = saldo);
-      }
-    } catch (_) {
-      // Biarkan kosong bila server tidak dapat dihubungi.
-    }
-  }
+      final saldo = rekap.data?['saldo'];
+      setState(() {
+        _errorSaldo = !rekap.isSuccess || saldo is! num;
+        if (rekap.isSuccess && saldo is num) {
+          _saldoKas = saldo.toInt();
+        }
+      });
 
-  String _namaBulan(int? bulan) {
-    const nama = [
-      '',
-      'Januari',
-      'Februari',
-      'Maret',
-      'April',
-      'Mei',
-      'Juni',
-      'Juli',
-      'Agustus',
-      'September',
-      'Oktober',
-      'November',
-      'Desember',
-    ];
-    if (bulan == null || bulan < 1 || bulan > 12) return '-';
-    return nama[bulan];
+      if (!res.isSuccess) {
+        setState(() {
+          transaksi = [];
+          _errorRekap = res.firstError;
+        });
+        return;
+      }
+
+      final items = res.dataList.map((p) {
+        final tanggal = DateTime.tryParse(
+          p['diajukan_pada']?.toString() ??
+              p['tanggal_pengajuan']?.toString() ??
+              '',
+        );
+        final warga = p['warga'];
+        return TransaksiKas(
+          nama: warga is Map ? (warga['nama'] ?? '-').toString() : '-',
+          tanggal: tanggal,
+          bulan: tanggal == null ? '-' : _daftarBulan[tanggal.month],
+          waktu: tanggal == null
+              ? '-'
+              : '${tanggal.hour.toString().padLeft(2, '0')}:'
+                    '${tanggal.minute.toString().padLeft(2, '0')}',
+          nominal: (p['nominal'] as num?)?.toInt() ?? 0,
+          disetujui: ['disetujui', 'selesai'].contains(p['status']?.toString()),
+        );
+      }).toList();
+
+      setState(() => transaksi = items);
+    } catch (_) {
+      if (!mounted || nomorPermintaan != _nomorPermintaan) return;
+      setState(() {
+        transaksi = [];
+        _errorRekap = 'Gagal memuat data rekap pencairan.';
+        _errorSaldo = true;
+      });
+    } finally {
+      if (mounted && nomorPermintaan == _nomorPermintaan) {
+        setState(() => _memuat = false);
+      }
+    }
   }
 
   List<TransaksiKas> get transaksiDisetujui {
     return transaksi.where((item) {
+      final tanggal = item.tanggal;
       return item.disetujui &&
-          (bulanDipilih == 'Semua Bulan' || item.bulan == bulanDipilih);
+          tanggal != null &&
+          tanggal.year == _tahunDipilih &&
+          (_bulanDipilih == 0 || tanggal.month == _bulanDipilih);
     }).toList();
+  }
+
+  String _formatTanggal(DateTime? tanggal) {
+    if (tanggal == null) return '-';
+    return '${tanggal.day.toString().padLeft(2, '0')}/'
+        '${tanggal.month.toString().padLeft(2, '0')}/${tanggal.year}';
   }
 
   int get totalPencairan {
@@ -166,25 +193,47 @@ class _RekapKasPageState extends State<RekapKasPage> {
                   children: [
                     kartuSaldo(),
                     const SizedBox(height: 20),
-                    pemilihBulan(),
+                    pemilihPeriode(),
                     const SizedBox(height: 20),
-                    kartuTotal(),
-                    const SizedBox(height: 20),
-                    judulRiwayat(),
-                    const SizedBox(height: 8),
-
-                    if (transaksiDisetujui.isEmpty)
+                    if (_memuat)
                       const Center(
                         child: Padding(
                           padding: EdgeInsets.all(24),
-                          child: Text('Belum ada pencairan pada bulan ini.'),
+                          child: CircularProgressIndicator(color: kasGreen),
                         ),
                       )
-                    else
-                      ...((tampilSemua
-                              ? transaksiDisetujui
-                              : transaksiDisetujui.take(5))
-                          .map(kartuTransaksi)),
+                    else if (_errorRekap != null)
+                      Center(
+                        child: Column(
+                          children: [
+                            Text(_errorRekap!, textAlign: TextAlign.center),
+                            TextButton(
+                              onPressed: _muatKas,
+                              child: const Text('Coba Lagi'),
+                            ),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      kartuTotal(),
+                      const SizedBox(height: 20),
+                      judulRiwayat(),
+                      const SizedBox(height: 8),
+                      if (transaksiDisetujui.isEmpty)
+                        const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text(
+                              'Belum ada pencairan pada periode ini.',
+                            ),
+                          ),
+                        )
+                      else
+                        ...((tampilSemua
+                                ? transaksiDisetujui
+                                : transaksiDisetujui.take(5))
+                            .map(kartuTransaksi)),
+                    ],
 
                     const SizedBox(height: 12),
 
@@ -204,11 +253,12 @@ class _RekapKasPageState extends State<RekapKasPage> {
 
                     const SizedBox(height: 12),
 
-                    TombolEkspor(
-                      color: kasGreen,
-                      onPdf: _cetakPdf,
-                      onExcel: _simpanExcel,
-                    ),
+                    if (!_memuat && _errorRekap == null)
+                      TombolEkspor(
+                        color: kasGreen,
+                        onPdf: _cetakPdf,
+                        onExcel: _simpanExcel,
+                      ),
 
                     const SizedBox(height: 10),
 
@@ -262,7 +312,11 @@ class _RekapKasPageState extends State<RekapKasPage> {
           ),
           const SizedBox(height: 7),
           Text(
-            formatRupiah(_saldoKas),
+            _memuat
+                ? 'Memuat...'
+                : _errorSaldo
+                ? 'Saldo tidak tersedia'
+                : formatRupiah(_saldoKas),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 22,
@@ -278,36 +332,86 @@ class _RekapKasPageState extends State<RekapKasPage> {
     );
   }
 
-  // Filter berdasarkan bulan
-  Widget pemilihBulan() {
+  // Filter bulan dan tahun pada data pencairan yang sudah dimuat.
+  Widget pemilihPeriode() {
+    final tahunSekarang = DateTime.now().year;
+
+    return Row(
+      children: [
+        Expanded(
+          flex: 3,
+          child: _kotakFilter(
+            child: DropdownButton<int>(
+              isExpanded: true,
+              value: _bulanDipilih,
+              items: List.generate(
+                _daftarBulan.length,
+                (index) => DropdownMenuItem<int>(
+                  value: index,
+                  child: Text(
+                    _daftarBulan[index],
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ),
+              onChanged: _memuat
+                  ? null
+                  : (value) {
+                      if (value == null || value == _bulanDipilih) return;
+                      setState(() {
+                        _bulanDipilih = value;
+                        tampilSemua = false;
+                      });
+                    },
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 2,
+          child: _kotakFilter(
+            child: DropdownButton<int>(
+              isExpanded: true,
+              value: _tahunDipilih,
+              items: List.generate(
+                tahunSekarang - 2000 + 1,
+                (index) => DropdownMenuItem<int>(
+                  value: tahunSekarang - index,
+                  child: Text(
+                    '${tahunSekarang - index}',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ),
+              onChanged: _memuat
+                  ? null
+                  : (value) {
+                      if (value == null || value == _tahunDipilih) return;
+                      setState(() {
+                        _tahunDipilih = value;
+                        tampilSemua = false;
+                      });
+                    },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _kotakFilter({required Widget child}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(25),
-        boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 5)],
+        borderRadius: BorderRadius.circular(20),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: bulanDipilih,
-          isExpanded: true,
-          items: daftarBulan.map((bulan) {
-            return DropdownMenuItem(value: bulan, child: Text(bulan));
-          }).toList(),
-          onChanged: (value) {
-            if (value != null) {
-              setState(() {
-                bulanDipilih = value;
-                tampilSemua = false;
-              });
-            }
-          },
-        ),
-      ),
+      child: DropdownButtonHideUnderline(child: child),
     );
   }
 
-  // Total pencairan sesuai bulan yang dipilih
+  // Total pencairan sesuai periode yang dipilih.
   Widget kartuTotal() {
     return Container(
       width: double.infinity,
@@ -416,7 +520,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  item.waktu,
+                  '${_formatTanggal(item.tanggal)} • ${item.waktu}',
                   style: const TextStyle(fontSize: 11, color: Colors.black54),
                 ),
               ],
@@ -629,7 +733,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
   Future<void> _cetakPdf() async {
     await LaporanExportService.cetakPdf(
       judul: 'Rekap Pencairan Dana',
-      periode: bulanDipilih,
+      periode: _labelPeriode,
       ringkasan: _ringkasanLaporan(),
       tabel: _tabelLaporan(),
       namaFile: 'TRIM_RekapKas_${DateTime.now().millisecondsSinceEpoch}',
@@ -639,7 +743,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
   Future<void> _simpanExcel() async {
     await LaporanExportService.simpanExcel(
       judul: 'Rekap Pencairan Dana',
-      periode: bulanDipilih,
+      periode: _labelPeriode,
       ringkasan: _ringkasanLaporan(),
       tabel: _tabelLaporan(),
       namaFile: 'TRIM_RekapKas_${DateTime.now().millisecondsSinceEpoch}',
@@ -650,7 +754,7 @@ class _RekapKasPageState extends State<RekapKasPage> {
     return [
       'Total pencairan: ${formatRupiah(totalPencairan)}',
       'Jumlah pencairan: ${transaksiDisetujui.length}',
-      'Bulan: $bulanDipilih',
+      'Periode: $_labelPeriode',
     ];
   }
 
@@ -658,12 +762,12 @@ class _RekapKasPageState extends State<RekapKasPage> {
     return [
       LaporanTabel(
         judul: 'Riwayat Pencairan',
-        kolom: const ['Nama Warga', 'Bulan', 'Waktu', 'Nominal'],
+        kolom: const ['Nama Warga', 'Tanggal', 'Waktu', 'Nominal'],
         baris: transaksiDisetujui
             .map(
               (item) => [
                 item.nama,
-                item.bulan,
+                _formatTanggal(item.tanggal),
                 item.waktu,
                 formatRupiah(item.nominal),
               ],

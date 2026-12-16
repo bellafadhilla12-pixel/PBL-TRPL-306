@@ -26,16 +26,20 @@ String rupiahSampah(int value) {
 
 class KategoriSampah {
   KategoriSampah({
+    this.idKategori,
     required this.nama,
     required this.kode,
+    required this.kelompok,
     required this.warna,
     required this.nilai,
     required this.hargaPerKg,
     this.berat = 0,
   });
 
+  final int? idKategori;
   final String nama;
   final String kode;
+  final String kelompok;
   final Color warna;
   final int hargaPerKg;
   final double berat;
@@ -44,21 +48,41 @@ class KategoriSampah {
   double persentase(int total) => total == 0 ? 0 : nilai / total * 100;
 }
 
+class DetailSetoranSampah {
+  const DetailSetoranSampah({
+    this.idKategori,
+    required this.nama,
+    required this.berat,
+    required this.hargaPerKg,
+    required this.subtotal,
+  });
+
+  final int? idKategori;
+  final String nama;
+  final double? berat;
+  final int? hargaPerKg;
+  final int? subtotal;
+}
+
 class SetoranSampah {
   final int? id;
+  final int? idKategori;
   final String nama;
   final String berat;
   final int nilai;
   final String kategori;
   final String status;
+  final List<DetailSetoranSampah> rincian;
 
   SetoranSampah({
     this.id,
+    this.idKategori,
     required this.nama,
     required this.berat,
     required this.nilai,
     required this.kategori,
     this.status = 'sukses',
+    this.rincian = const [],
   });
 }
 
@@ -77,6 +101,46 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
   List<SetoranSampah> setoran = [];
 
   int _saldoKas = 0;
+  int _bulanDipilih = DateTime.now().month;
+  int _tahunDipilih = DateTime.now().year;
+  bool _memuat = false;
+  String? _errorRekap;
+  int _nomorPermintaan = 0;
+  static const int _batasPreview = 5;
+  static const Map<String, Color> _warnaKelompok = {
+    'Plastik': Color(0xFF2E7D32),
+    'Kertas & Kardus': Color(0xFFEF6C00),
+    'Limbah': Color(0xFFC62828),
+    'Logam': Color(0xFF1565C0),
+  };
+
+  static const List<String> _daftarBulan = [
+    'Semua Bulan',
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
+  String get _labelPeriode => '${_daftarBulan[_bulanDipilih]} $_tahunDipilih';
+
+  DateTime get _tanggalAwal =>
+      DateTime(_tahunDipilih, _bulanDipilih == 0 ? 1 : _bulanDipilih, 1);
+
+  DateTime get _tanggalAkhir => _bulanDipilih == 0
+      ? DateTime(_tahunDipilih, 12, 31)
+      : DateTime(_tahunDipilih, _bulanDipilih + 1, 0);
+
+  String _formatTanggal(DateTime tanggal) =>
+      tanggal.toIso8601String().split('T').first;
 
   int get totalNilai => kategori.fold(0, (total, item) => total + item.nilai);
 
@@ -87,73 +151,246 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
   }
 
   Future<void> _muatRekap() async {
+    if (!mounted) return;
+    final nomorPermintaan = ++_nomorPermintaan;
+    final awal = _formatTanggal(_tanggalAwal);
+    final akhir = _formatTanggal(_tanggalAkhir);
+
+    setState(() {
+      _memuat = true;
+      _errorRekap = null;
+    });
+
     try {
       final hasil = await Future.wait([
-        ApiClient.rekapSampah(),
-        ApiClient.transaksi(),
+        ApiClient.rekapSampah(awal: awal, akhir: akhir),
+        ApiClient.transaksiRekap(dari: awal, sampai: akhir),
+        // Pertahankan periode dan perhitungan kartu saldo sebelumnya.
         ApiClient.rekapKas(),
       ]);
-      if (!mounted) return;
+      if (!mounted || nomorPermintaan != _nomorPermintaan) return;
 
       final rekap = hasil[0];
       final trx = hasil[1];
       final kas = hasil[2];
 
-      if (rekap.isSuccess) {
-        final items = rekap.data?['items'];
-        if (items is List) {
-          setState(() {
-            kategori = items.whereType<Map>().map((e) {
-              final m = Map<String, dynamic>.from(e);
-              final berat = (m['total_berat_kg'] as num?)?.toDouble() ?? 0;
-              final nilai = (m['total_nilai'] as num?)?.toInt() ?? 0;
-              return KategoriSampah(
-                nama: m['kategori']?.toString() ?? '-',
-                kode: '',
-                warna: _warnaDari(m['warna']?.toString()),
-                nilai: nilai,
-                hargaPerKg: berat > 0 ? (nilai / berat).round() : 0,
-                berat: berat,
-              );
-            }).toList();
-          });
-        }
-      }
-
-      if (trx.isSuccess) {
-        setState(() {
-          setoran = trx.dataList.map((t) {
-            final items = t['items'] as List? ?? [];
-            final pertama = items.isNotEmpty && items.first is Map
-                ? Map<String, dynamic>.from(items.first as Map)
-                : <String, dynamic>{};
-            final warga = t['warga'];
-            return SetoranSampah(
-              id: (t['id'] as num?)?.toInt(),
-              nama: warga is Map ? (warga['nama'] ?? '-').toString() : '-',
-              berat: '${t['total_berat_kg'] ?? 0} Kg',
-              nilai: (t['total_nilai'] as num?)?.toInt() ?? 0,
-              kategori: pertama['kategori']?.toString() ?? '-',
-              status: t['status']?.toString() ?? 'sukses',
-            );
-          }).toList();
-        });
-      }
-
       if (kas.isSuccess) {
         final saldo = (kas.data?['saldo'] as num?)?.toInt() ?? 0;
         setState(() => _saldoKas = saldo);
       }
+
+      if (!rekap.isSuccess || !trx.isSuccess) {
+        setState(() {
+          kategori = [];
+          setoran = [];
+          _errorRekap = !rekap.isSuccess ? rekap.firstError : trx.firstError;
+        });
+        return;
+      }
+
+      final items = rekap.data?['items'];
+      if (items is! List) {
+        throw const FormatException('Format rekap sampah tidak valid.');
+      }
+
+      final kategoriBaru = items.whereType<Map>().map((e) {
+        final m = Map<String, dynamic>.from(e);
+        final berat = (m['total_berat_kg'] as num?)?.toDouble() ?? 0;
+        final nilai = (m['total_nilai'] as num?)?.toInt() ?? 0;
+        final idKategori = _bacaIdKategori(m);
+        final nama = m['kategori']?.toString() ?? '-';
+        final kelompok = _kelompokKategori(
+          nama,
+          kelompokApi: m['kelompok']?.toString(),
+        );
+        return KategoriSampah(
+          idKategori: idKategori,
+          nama: nama,
+          kode: '',
+          kelompok: kelompok,
+          warna: _warnaKelompok[kelompok] ?? sampahGreen,
+          nilai: nilai,
+          hargaPerKg: berat > 0 ? (nilai / berat).round() : 0,
+          berat: berat,
+        );
+      }).toList();
+
+      final setoranBaru = trx.dataList.map((t) {
+        final items = t['items'];
+        final rincian = items is List
+            ? items.whereType<Map>().map((e) {
+                final p = Map<String, dynamic>.from(e);
+                return DetailSetoranSampah(
+                  idKategori: _bacaIdKategori(p),
+                  nama: (p['nama_sampah'] ?? p['kategori'] ?? '-').toString(),
+                  berat: _bacaAngka(p['berat_kg'] ?? p['berat']),
+                  hargaPerKg: _bacaAngka(p['harga_per_kg'])?.toInt(),
+                  subtotal: _bacaAngka(p['subtotal'])?.toInt(),
+                );
+              }).toList()
+            : <DetailSetoranSampah>[];
+        final pertama = rincian.firstOrNull;
+        final warga = t['warga'];
+        return SetoranSampah(
+          id: (t['id'] as num?)?.toInt(),
+          idKategori: pertama?.idKategori,
+          nama: warga is Map ? (warga['nama'] ?? '-').toString() : '-',
+          berat: '${t['total_berat_kg'] ?? 0} Kg',
+          nilai: (t['total_nilai'] as num?)?.toInt() ?? 0,
+          kategori: pertama?.nama ?? '-',
+          status: t['status']?.toString() ?? 'sukses',
+          rincian: rincian,
+        );
+      }).toList();
+
+      setState(() {
+        kategori = kategoriBaru;
+        setoran = setoranBaru;
+      });
     } catch (_) {
-      // Biarkan kosong bila server tidak dapat dihubungi.
+      if (!mounted || nomorPermintaan != _nomorPermintaan) return;
+
+      setState(() {
+        kategori = [];
+        setoran = [];
+        _errorRekap = 'Gagal memuat data rekap sampah.';
+      });
+    } finally {
+      if (mounted && nomorPermintaan == _nomorPermintaan) {
+        setState(() => _memuat = false);
+      }
     }
   }
 
-  Color _warnaDari(String? hex) {
-    if (hex != null && hex.startsWith('#') && hex.length == 7) {
-      return Color(int.parse('FF${hex.substring(1)}', radix: 16));
+  int? _bacaIdKategori(Map<String, dynamic> data) {
+    final nested = data['kategori'];
+    final nilai =
+        data['kategori_id'] ??
+        data['id_kategori'] ??
+        (nested is Map ? nested['id_kategori'] ?? nested['id'] : null);
+    final id = nilai is num ? nilai.toInt() : int.tryParse('$nilai');
+    return id != null && id > 0 ? id : null;
+  }
+
+  double? _bacaAngka(dynamic nilai) =>
+      nilai is num ? nilai.toDouble() : double.tryParse('$nilai');
+
+  // Cadangan untuk API lama dan riwayat setoran batal.
+  String _kelompokKategori(String nama, {String? kelompokApi}) {
+    if (kelompokApi != null && _warnaKelompok.containsKey(kelompokApi)) {
+      return kelompokApi;
     }
-    return sampahGreen;
+    final teks = nama.trim().toLowerCase();
+    if (RegExp(r'aki|baterai|jelantah|obat|limbah|elektronik').hasMatch(teks)) {
+      return 'Limbah';
+    }
+    if (RegExp(
+      r'logam|aluminium|alumunium|kaleng|besi|baja|tembaga|kuningan|seng|stainless|alumun|alma',
+    ).hasMatch(teks)) {
+      return 'Logam';
+    }
+    if (RegExp(r'kertas|kardus|karton|koran|buku|hvs|majalah').hasMatch(teks)) {
+      return 'Kertas & Kardus';
+    }
+    if (RegExp(
+      r'plastik|gelas cup|ember|galon|tutup botol|botol|kresek|kantong|kaset cd|hdpe|pet|pvc|polipropilen|sedotan|polypro',
+    ).hasMatch(teks)) {
+      return 'Plastik';
+    }
+    return 'Limbah';
+  }
+
+  Color _warnaSetoran(int? id, String nama) {
+    final data = id != null
+        ? kategori.where((k) => k.idKategori == id).firstOrNull
+        : kategori.where((k) => k.nama == nama).firstOrNull;
+    return data?.warna ??
+        _warnaKelompok[_kelompokKategori(nama)] ??
+        sampahGreen;
+  }
+
+  Map<String, int> get _totalPerKelompok {
+    final hasil = <String, int>{
+      for (final nama in _warnaKelompok.keys) nama: 0,
+    };
+    for (final item in kategori) {
+      hasil[item.kelompok] = (hasil[item.kelompok] ?? 0) + item.nilai;
+    }
+    return hasil;
+  }
+
+  Widget pemilihPeriode() {
+    final tahunSekarang = DateTime.now().year;
+
+    return Row(
+      children: [
+        Expanded(
+          flex: 3,
+          child: _kotakFilter(
+            child: DropdownButton<int>(
+              isExpanded: true,
+              value: _bulanDipilih,
+              items: List.generate(
+                _daftarBulan.length,
+                (index) => DropdownMenuItem<int>(
+                  value: index,
+                  child: Text(
+                    _daftarBulan[index],
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ),
+              onChanged: _memuat
+                  ? null
+                  : (value) {
+                      if (value == null || value == _bulanDipilih) return;
+                      setState(() => _bulanDipilih = value);
+                      _muatRekap();
+                    },
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 2,
+          child: _kotakFilter(
+            child: DropdownButton<int>(
+              isExpanded: true,
+              value: _tahunDipilih,
+              items: List.generate(
+                tahunSekarang - 2000 + 1,
+                (index) => DropdownMenuItem<int>(
+                  value: tahunSekarang - index,
+                  child: Text(
+                    '${tahunSekarang - index}',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ),
+              onChanged: _memuat
+                  ? null
+                  : (value) {
+                      if (value == null || value == _tahunDipilih) return;
+                      setState(() => _tahunDipilih = value);
+                      _muatRekap();
+                    },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _kotakFilter({required Widget child}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: DropdownButtonHideUnderline(child: child),
+    );
   }
 
   @override
@@ -171,18 +408,41 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                   children: [
                     saldoCard(),
                     const SizedBox(height: 20),
-                    panelBarKategori(),
+                    pemilihPeriode(),
                     const SizedBox(height: 18),
-                    panelSetoran(),
-                    const SizedBox(height: 18),
-                    SizedBox(
-                      width: double.infinity,
-                      child: TombolEkspor(
-                        color: sampahGreen,
-                        onPdf: _cetakPdf,
-                        onExcel: _simpanExcel,
+                    if (_memuat)
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: CircularProgressIndicator(color: sampahGreen),
+                        ),
+                      )
+                    else if (_errorRekap != null)
+                      Center(
+                        child: Column(
+                          children: [
+                            Text(_errorRekap!, textAlign: TextAlign.center),
+                            TextButton(
+                              onPressed: _muatRekap,
+                              child: const Text('Coba Lagi'),
+                            ),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      panelBarKategori(),
+                      const SizedBox(height: 18),
+                      panelSetoran(),
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        child: TombolEkspor(
+                          color: sampahGreen,
+                          onPdf: _cetakPdf,
+                          onExcel: _simpanExcel,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
@@ -264,7 +524,6 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
               ),
-              Text('Bulan Ini', style: TextStyle(fontSize: 10)),
             ],
           ),
           const SizedBox(height: 16),
@@ -278,7 +537,7 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                     Icon(Icons.inbox_outlined, size: 40, color: Colors.black26),
                     SizedBox(height: 8),
                     Text(
-                      'Belum ada data rekap sampah bulan ini.',
+                      'Belum ada data rekap sampah pada periode ini.',
                       style: TextStyle(fontSize: 12, color: Colors.black45),
                       textAlign: TextAlign.center,
                     ),
@@ -292,19 +551,18 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
               child: SizedBox(
                 height: 19,
                 child: Row(
-                  children: kategori.where((item) => item.nilai > 0).map((
-                    item,
-                  ) {
-                    return Expanded(
-                      flex: item.nilai,
-                      child: Tooltip(
-                        message:
-                            '${item.nama}: ${rupiahSampah(item.nilai)} '
-                            '(${item.persentase(totalNilai).toStringAsFixed(1)}%)',
-                        child: Container(color: item.warna),
-                      ),
-                    );
-                  }).toList(),
+                  children: _totalPerKelompok.entries
+                      .where((item) => item.value > 0)
+                      .map(
+                        (item) => Expanded(
+                          flex: item.value,
+                          child: Tooltip(
+                            message: '${item.key}: ${rupiahSampah(item.value)}',
+                            child: Container(color: _warnaKelompok[item.key]),
+                          ),
+                        ),
+                      )
+                      .toList(),
                 ),
               ),
             ),
@@ -323,7 +581,25 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
             ),
             const SizedBox(height: 8),
 
-            ...kategori.map(kartuKategori),
+            Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              children: _warnaKelompok.entries
+                  .map(
+                    (item) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CircleAvatar(radius: 5, backgroundColor: item.value),
+                        const SizedBox(width: 5),
+                        Text(item.key, style: const TextStyle(fontSize: 10)),
+                      ],
+                    ),
+                  )
+                  .toList(),
+            ),
+            ...kategori.take(_batasPreview).map(kartuKategori),
+            if (kategori.length > _batasPreview)
+              _tombolLihatSemua(kategori.length, _lihatSemuaKategori),
           ],
         ],
       ),
@@ -359,7 +635,7 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '${item.nama} (${item.kode})',
+                  item.nama,
                   style: const TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w600,
@@ -420,7 +696,6 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
               ),
-              Text('Bulan Ini', style: TextStyle(fontSize: 11)),
             ],
           ),
           const SizedBox(height: 14),
@@ -433,7 +708,7 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                     Icon(Icons.inbox_outlined, size: 40, color: Colors.black26),
                     SizedBox(height: 8),
                     Text(
-                      'Belum ada setoran sampah bulan ini.',
+                      'Belum ada setoran sampah pada periode ini.',
                       style: TextStyle(fontSize: 12, color: Colors.black45),
                       textAlign: TextAlign.center,
                     ),
@@ -441,17 +716,21 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                 ),
               ),
             )
-          else
-            ...setoran.map(kartuSetoran),
+          else ...[
+            ...setoran.take(_batasPreview).map(kartuSetoran),
+            if (setoran.length > _batasPreview)
+              _tombolLihatSemua(setoran.length, _lihatSemuaSetoran),
+          ],
         ],
       ),
     );
   }
 
-  Widget kartuSetoran(SetoranSampah item) {
-    final warna =
-        kategori.where((k) => k.nama == item.kategori).firstOrNull?.warna ??
-        sampahGreen;
+  Widget kartuSetoran(SetoranSampah item, {VoidCallback? sebelumBatal}) {
+    final warna = _warnaSetoran(item.idKategori, item.kategori);
+    final teksJenis = item.rincian.length > 1
+        ? '${item.kategori} +${item.rincian.length - 1} lainnya'
+        : item.kategori;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -484,7 +763,7 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${item.berat} • ${item.kategori}',
+                  '${item.berat} • $teksJenis',
                   style: const TextStyle(fontSize: 10, color: Colors.black54),
                 ),
               ],
@@ -501,14 +780,22 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                 ),
               ),
               const SizedBox(height: 3),
-              Text(
-                item.status == 'batal' ? 'Dibatalkan' : 'Lihat rincian',
-                style: TextStyle(
-                  fontSize: 10,
-                  color: item.status == 'batal'
-                      ? Colors.red
-                      : const Color(0xFF526F16),
-                  fontWeight: FontWeight.bold,
+              if (item.status == 'batal')
+                const Text(
+                  'Dibatalkan',
+                  style: TextStyle(fontSize: 10, color: Colors.red),
+                ),
+              TextButton(
+                onPressed: () => _lihatRincianSetoran(item),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF526F16),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text(
+                  'Lihat rincian',
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
                 ),
               ),
             ],
@@ -516,7 +803,10 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
           if (item.id != null && item.status == 'sukses')
             IconButton(
               tooltip: 'Batalkan transaksi',
-              onPressed: () => _batalkanTransaksi(item),
+              onPressed: () {
+                sebelumBatal?.call();
+                _batalkanTransaksi(item);
+              },
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
               icon: const Icon(
@@ -525,6 +815,176 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
                 color: Colors.red,
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tombolLihatSemua(int jumlah, VoidCallback onPressed) {
+    return Center(
+      child: TextButton.icon(
+        onPressed: onPressed,
+        icon: const Icon(Icons.list_alt, size: 17),
+        label: Text('Lihat Semua ($jumlah)'),
+        style: TextButton.styleFrom(foregroundColor: sampahGreen),
+      ),
+    );
+  }
+
+  Future<void> _lihatSemuaKategori() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Penjualan per Kategori Sampah'),
+        content: SizedBox(
+          width: 460,
+          height: MediaQuery.sizeOf(dialogContext).height * 0.48,
+          child: ListView.builder(
+            itemCount: kategori.length,
+            itemBuilder: (_, index) => kartuKategori(kategori[index]),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _lihatSemuaSetoran() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rekap Setor Sampah'),
+        content: SizedBox(
+          width: 460,
+          height: MediaQuery.sizeOf(dialogContext).height * 0.48,
+          child: ListView.builder(
+            itemCount: setoran.length,
+            itemBuilder: (_, index) => kartuSetoran(
+              setoran[index],
+              sebelumBatal: () => Navigator.pop(dialogContext),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _lihatRincianSetoran(SetoranSampah item) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rincian Setoran Sampah'),
+        content: SizedBox(
+          width: 430,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  item.nama,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 4),
+                Text('Total berat: ${item.berat}'),
+                if (item.status == 'batal')
+                  const Text(
+                    'Status: Dibatalkan',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                const Divider(),
+                if (item.rincian.isEmpty)
+                  const Text('Detail jenis sampah tidak tersedia.')
+                else
+                  ...item.rincian.map(
+                    (detail) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CircleAvatar(
+                            radius: 6,
+                            backgroundColor: _warnaSetoran(
+                              detail.idKategori,
+                              detail.nama,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  detail.nama,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${detail.berat?.toStringAsFixed(2) ?? "-"} kg × '
+                                  '${detail.hargaPerKg == null ? "-" : rupiahSampah(detail.hargaPerKg!)} /kg',
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.black54,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            detail.subtotal == null
+                                ? '-'
+                                : rupiahSampah(detail.subtotal!),
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                const Divider(),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Total transaksi',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    Text(
+                      rupiahSampah(item.nilai),
+                      style: const TextStyle(
+                        color: sampahGreen,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Tutup'),
+          ),
         ],
       ),
     );
@@ -592,7 +1052,7 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
   Future<void> _cetakPdf() async {
     await LaporanExportService.cetakPdf(
       judul: 'Rekap Penimbangan Sampah',
-      periode: 'Semua data',
+      periode: _labelPeriode,
       ringkasan: _ringkasanLaporan(),
       tabel: _tabelLaporan(),
       namaFile: 'TRIM_RekapSampah_${DateTime.now().millisecondsSinceEpoch}',
@@ -602,7 +1062,7 @@ class _RekapSampahPageState extends State<RekapSampahPage> {
   Future<void> _simpanExcel() async {
     await LaporanExportService.simpanExcel(
       judul: 'Rekap Penimbangan Sampah',
-      periode: 'Semua data',
+      periode: _labelPeriode,
       ringkasan: _ringkasanLaporan(),
       tabel: _tabelLaporan(),
       namaFile: 'TRIM_RekapSampah_${DateTime.now().millisecondsSinceEpoch}',
