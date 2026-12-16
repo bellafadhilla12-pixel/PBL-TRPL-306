@@ -15,7 +15,9 @@ class EdukasiController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $status = $request->query('status');
+        $status = $request->validate([
+            'status' => ['nullable', 'in:aktif,nonaktif'],
+        ])['status'] ?? ($request->boolean('semua') ? null : Edukasi::STATUS_AKTIF);
 
         $items = Edukasi::with('pengurus:id_pengurus,nama')
             ->when($status, fn ($q) => $q->where('status', $status))

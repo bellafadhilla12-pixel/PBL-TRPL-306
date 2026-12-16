@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\JadwalPencairan;
 use App\Models\JadwalPenimbangan;
+use App\Models\Pencairan;
 use App\Support\DatabaseError;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -71,7 +73,7 @@ class JadwalController extends Controller
                     'selesai' => $selesai,
                     'terdaftar' => $terdaftar,
                     'kuota' => (int) $jadwal->kuota,
-                    'tersedia' => $terdaftar < (int) $jadwal->kuota,
+                    'tersedia' => $jadwal->status === 'aktif' && $jadwal->tanggal_penimbangan?->gte(today()) && $terdaftar < (int) $jadwal->kuota,
                 ]],
             ],
         ]);
@@ -121,7 +123,7 @@ class JadwalController extends Controller
                         'antrian as terdaftar' => fn ($q) => $q->where('status', '!=', 'batal'),
                     ]));
                 } else {
-                    $batas = $data['batas_pendaftaran'] ?? $data['tanggal'];
+                    $batas = $data['tanggal'];
 
                     $jadwal = JadwalPencairan::create([
                         'id_pengurus' => $pengurus->id_pengurus,
@@ -132,7 +134,7 @@ class JadwalController extends Controller
                     ]);
 
                     $payload = $this->pencairanPayload($jadwal->loadCount([
-                        'pencairan as terdaftar' => fn ($q) => $q->where('status', '!=', 'ditolak'),
+                        'pencairan as terdaftar' => fn ($q) => $q->whereNotIn('status', ['ditolak', 'batal']),
                     ]));
                 }
 
@@ -204,13 +206,13 @@ class JadwalController extends Controller
                 }
                 $jadwal->update(array_filter([
                     'tanggal_pencairan' => $data['tanggal'] ?? null,
-                    'batas_pendaftaran' => $data['batas_pendaftaran'] ?? null,
+                    'batas_pendaftaran' => $data['tanggal'] ?? null,
                     'kuota' => $data['kuota'] ?? null,
                     'status' => $data['status'] ?? null,
                 ], fn ($v) => $v !== null));
 
                 $payload = $this->pencairanPayload($jadwal->fresh()->loadCount([
-                    'pencairan as terdaftar' => fn ($q) => $q->where('status', '!=', 'ditolak'),
+                    'pencairan as terdaftar' => fn ($q) => $q->whereNotIn('status', ['ditolak', 'batal']),
                 ]));
             } else {
                 abort(404);
@@ -296,7 +298,7 @@ class JadwalController extends Controller
                         ->get();
 
                     $terdaftar = $pencairan
-                        ->where('status', '!=', 'ditolak')
+                        ->whereNotIn('status', ['ditolak', 'batal'])
                         ->count();
 
                     if ($terdaftar >= $jadwal->kuota) {
@@ -315,13 +317,16 @@ class JadwalController extends Controller
                         ]);
                     }
 
-                    $jadwal->pencairan()
+                    // Simpan per model agar cast `encrypted` pada catatan
+                    // tetap diterapkan (query builder melewati cast).
+                    $pencairan
                         ->where('status', 'diajukan')
-                        ->update([
-                            'status' => 'ditolak',
-                            'id_pengurus' => $pengurus->id_pengurus,
-                            'catatan' => 'Jadwal pencairan dibatalkan oleh pengurus.',
-                        ]);
+                        ->each(function (Pencairan $item) use ($pengurus) {
+                            $item->status = 'ditolak';
+                            $item->id_pengurus = $pengurus->id_pengurus;
+                            $item->catatan = 'Jadwal pencairan dibatalkan oleh pengurus.';
+                            $item->save();
+                        });
 
                     $jadwal->update(['status' => 'batal']);
                 } else {
@@ -369,7 +374,7 @@ class JadwalController extends Controller
                 $jadwal->tanggal_pencairan->toDateString(), 'Asia/Jakarta'
             )->endOfDay();
             $pendaftaran = $jadwal->pencairan()->lockForUpdate()->get();
-            $masihMenunggu = $pendaftaran->whereNotIn('status', ['selesai', 'ditolak'])->isNotEmpty();
+            $masihMenunggu = $pendaftaran->whereNotIn('status', ['selesai', 'ditolak', 'batal'])->isNotEmpty();
         }
 
         // Pembatalan/penolakan tidak memenuhi kuota transaksi selesai.
@@ -436,14 +441,31 @@ class JadwalController extends Controller
 
     private function pencairanItems(bool $upcoming, ?string $status): Collection
     {
+        // Warga hanya boleh satu pengajuan per jadwal (termasuk yang sudah
+        // dibatalkan) karena unique key (id_warga, id_jadwal_pencairan).
+        // Kirim statusnya agar UI tidak menawarkan tombol yang pasti gagal.
+        //
+        // Endpoint ini publik; guard 'sanctum' membaca bearer token bila ada
+        // sehingga warga yang login tetap dikenali tanpa middleware auth.
+        $wargaId = Auth::guard('sanctum')->user()?->warga?->id_warga;
+        $sudahDiajukan = $wargaId
+            ? Pencairan::where('id_warga', $wargaId)
+                ->pluck('id_jadwal_pencairan')
+                ->map(fn ($id) => (int) $id)
+                ->all()
+            : [];
+
         return JadwalPencairan::withCount([
-            'pencairan as terdaftar' => fn ($q) => $q->where('status', '!=', 'ditolak'),
+            'pencairan as terdaftar' => fn ($q) => $q->whereNotIn('status', ['ditolak', 'batal']),
         ])
-            ->when($upcoming, fn ($q) => $q->where('status', 'aktif')->whereDate('batas_pendaftaran', '>=', today()))
+            ->when($upcoming, fn ($q) => $q->where('status', 'aktif')->whereDate('tanggal_pencairan', '>=', today()))
             ->when($status, fn ($q, $status) => $q->where('status', $status))
             ->orderBy('tanggal_pencairan')
             ->get()
-            ->map(fn (JadwalPencairan $j) => $this->pencairanPayload($j));
+            ->map(fn (JadwalPencairan $j) => $this->pencairanPayload(
+                $j,
+                in_array((int) $j->id_jadwal_pencairan, $sudahDiajukan, true),
+            ));
     }
 
     private function penimbanganPayload(JadwalPenimbangan $j): array
@@ -464,7 +486,7 @@ class JadwalController extends Controller
             'jam_selesai' => $selesai,
             'kuota' => (int) $j->kuota,
             'terdaftar' => $terdaftar,
-            'tersedia' => $terdaftar < (int) $j->kuota,
+            'tersedia' => $j->status === 'aktif' && $j->tanggal_penimbangan?->gte(today()) && $terdaftar < (int) $j->kuota,
             'status' => $j->status,
             'batas_pendaftaran' => null,
             'diterbitkanPada' => ($j->tanggal_penimbangan?->toDateString() ?? '').'T00:00:00+07:00',
@@ -472,9 +494,9 @@ class JadwalController extends Controller
         ];
     }
 
-    private function pencairanPayload(JadwalPencairan $j): array
+    private function pencairanPayload(JadwalPencairan $j, bool $sudahMengajukan = false): array
     {
-        $terdaftar = (int) ($j->terdaftar ?? $j->pencairan()->where('status', '!=', 'ditolak')->count());
+        $terdaftar = (int) ($j->terdaftar ?? $j->pencairan()->whereNotIn('status', ['ditolak', 'batal'])->count());
 
         return [
             'id' => (int) $j->id_jadwal_pencairan,
@@ -488,9 +510,10 @@ class JadwalController extends Controller
             'jam_selesai' => null,
             'kuota' => (int) $j->kuota,
             'terdaftar' => $terdaftar,
-            'tersedia' => $terdaftar < (int) $j->kuota,
+            'tersedia' => $j->status === 'aktif' && $j->tanggal_pencairan?->isSameDay(today()) && $terdaftar < (int) $j->kuota,
+            'sudah_mengajukan' => $sudahMengajukan,
             'status' => $j->status,
-            'batas_pendaftaran' => $j->batas_pendaftaran?->toDateString(),
+            'batas_pendaftaran' => $j->tanggal_pencairan?->toDateString(),
             'diterbitkanPada' => ($j->tanggal_pencairan?->toDateString() ?? '').'T00:00:00+07:00',
             'pengurus' => $j->pengurus?->only(['id_pengurus', 'nama']),
         ];

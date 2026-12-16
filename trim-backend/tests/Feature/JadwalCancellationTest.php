@@ -557,6 +557,63 @@ class JadwalCancellationTest extends TestCase
         $this->assertDatabaseCount('jadwal_pencairan', 2);
     }
 
+    public function test_pengurus_tidak_bisa_membayar_sebelum_hari_pencairan(): void
+    {
+        $data = $this->siapkanDataJadwal();
+        $this->withToken($data['token']);
+        $id = $this->postJson('/api/jadwal', $this->payloadJadwalBaru('pencairan'))
+            ->assertCreated()->assertJsonPath('data.tersedia', false)->json('data.id');
+        $pencairan = DB::table('pencairan')->insertGetId([
+            'id_warga' => $data['idWarga'], 'id_jadwal_pencairan' => $id,
+            'jumlah' => 1000, 'status' => 'diajukan',
+        ]);
+        $this->patchJson('/api/pencairan/'.$pencairan.'/setujui')->assertUnprocessable()
+            ->assertJsonValidationErrors('jadwal');
+        $this->assertDatabaseHas('pencairan', ['id_pencairan' => $pencairan, 'status' => 'diajukan']);
+        DB::table('pencairan')->where('id_pencairan', $pencairan)->update(['status' => 'disetujui']);
+        $this->patchJson('/api/pencairan/'.$pencairan.'/selesai')->assertUnprocessable()
+            ->assertJsonValidationErrors('jadwal');
+    }
+
+    public function test_jadwal_pencairan_menandai_warga_yang_sudah_mengajukan(): void
+    {
+        $data = $this->siapkanDataJadwal();
+        $today = now('Asia/Jakarta')->toDateString();
+        $idJadwal = DB::table('jadwal_pencairan')->insertGetId([
+            'id_pengurus' => $data['idPengurus'],
+            'tanggal_pencairan' => $today,
+            'batas_pendaftaran' => $today,
+            'kuota' => 20,
+            'status' => 'aktif',
+        ]);
+
+        // Tanpa token tidak ada warga yang dikenali.
+        $this->getJson('/api/jadwal?jenis=pencairan')
+            ->assertOk()
+            ->assertJsonPath('data.0.sudah_mengajukan', false);
+
+        $this->withToken(
+            $data['wargaUser']->createToken('warga-test')->plainTextToken,
+        );
+        $this->getJson('/api/jadwal?jenis=pencairan')
+            ->assertOk()
+            ->assertJsonPath('data.0.tersedia', true)
+            ->assertJsonPath('data.0.sudah_mengajukan', false);
+
+        // Termasuk pengajuan yang sudah dibatalkan: unique key tetap menahan
+        // pengajuan kedua, jadi UI harus berhenti menawarkan tombol daftar.
+        DB::table('pencairan')->insert([
+            'id_warga' => $data['idWarga'],
+            'id_jadwal_pencairan' => $idJadwal,
+            'jumlah' => 5000,
+            'status' => 'batal',
+        ]);
+
+        $this->getJson('/api/jadwal?jenis=pencairan')
+            ->assertOk()
+            ->assertJsonPath('data.0.sudah_mengajukan', true);
+    }
+
     public function test_jadwal_batal_tidak_dapat_diubah_menjadi_selesai(): void
     {
         $this->withToken($this->tokenPengurusJadwal());

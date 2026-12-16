@@ -50,6 +50,7 @@ class DompetController extends Controller
             ->get()
             ->map(fn (Pencairan $p) => [
                 'jenis' => 'keluar',
+                'id_pencairan' => (int) $p->id_pencairan,
                 'judul' => 'Pencairan dana',
                 'keterangan' => ucfirst($p->status),
                 'tanggal' => ($p->tanggal_pencairan ?? $p->tanggal_pengajuan)?->toDateString(),
@@ -111,8 +112,8 @@ class DompetController extends Controller
     public function storePencairan(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'nominal' => ['nullable', 'numeric', 'min:1'],
-            'jumlah' => ['nullable', 'numeric', 'min:1'],
+            'nominal' => ['nullable', 'numeric', 'min:1000'],
+            'jumlah' => ['nullable', 'numeric', 'min:1000'],
             'id_jadwal_pencairan' => ['nullable', 'integer', 'exists:jadwal_pencairan,id_jadwal_pencairan'],
             'catatan' => ['nullable', 'string'],
         ]);
@@ -137,8 +138,7 @@ class DompetController extends Controller
                     ->lockForUpdate()
                     ->first()
                 : JadwalPencairan::where('status', 'aktif')
-                    ->whereDate('batas_pendaftaran', '>=', today())
-                    ->whereDate('tanggal_pencairan', '>=', today())
+                    ->whereDate('tanggal_pencairan', today())
                     ->whereDoesntHave('pencairan', fn ($q) => $q->where('id_warga', $warga->id_warga))
                     ->orderBy('tanggal_pencairan')
                     ->lockForUpdate()
@@ -164,12 +164,12 @@ class DompetController extends Controller
                 return response()->json(['message' => 'Jadwal pencairan tidak aktif.'], 422);
             }
 
-            if ($jadwal->batas_pendaftaran?->isBefore(today())) {
-                return response()->json(['message' => 'Pendaftaran pencairan sudah ditutup.'], 422);
+            if (! $jadwal->tanggal_pencairan?->isSameDay(today())) {
+                return response()->json(['message' => 'Pengajuan pencairan hanya dibuka pada hari pelaksanaan.'], 422);
             }
 
             $terisi = Pencairan::where('id_jadwal_pencairan', $jadwal->id_jadwal_pencairan)
-                ->where('status', '!=', 'ditolak')
+                ->whereNotIn('status', ['ditolak', 'batal'])
                 ->count();
 
             if ($terisi >= $jadwal->kuota) {
@@ -206,6 +206,27 @@ class DompetController extends Controller
     }
 
     /**
+     * PATCH /api/pencairan/{pencairan}/batal (warga)
+     * Membatalkan pengajuan milik sendiri; saldo tersedia kembali dan
+     * kuota jadwal tidak lagi terpakai.
+     */
+    public function batalkan(Request $request, Pencairan $pencairan): JsonResponse
+    {
+        $warga = $request->user()->warga;
+        abort_unless($warga && (int) $pencairan->id_warga === (int) $warga->id_warga, 404);
+
+        DB::transaction(function () use ($pencairan) {
+            $item = Pencairan::whereKey($pencairan->getKey())->lockForUpdate()->firstOrFail();
+            if (! in_array($item->status, ['diajukan', 'disetujui'], true)) {
+                throw ValidationException::withMessages(['status' => ['Pengajuan ini tidak dapat dibatalkan.']]);
+            }
+            $item->update(['status' => 'batal']);
+        });
+
+        return response()->json(['message' => 'Pengajuan pencairan dibatalkan.']);
+    }
+
+    /**
      * PATCH /api/pencairan/{pencairan}/setujui (pengurus)
      * Menyetujui lalu langsung menyelesaikan pembayaran agar saldo
      * langsung berkurang sesuai perilaku UI lama.
@@ -219,11 +240,13 @@ class DompetController extends Controller
             DB::transaction(function () use ($pencairan, $pengurus) {
                 $p = Pencairan::whereKey($pencairan->id_pencairan)->lockForUpdate()->firstOrFail();
 
-                if (in_array($p->status, ['selesai', 'ditolak'], true)) {
+                if (in_array($p->status, ['selesai', 'ditolak', 'batal'], true)) {
                     throw ValidationException::withMessages([
                         'status' => ['Pencairan ini sudah final.'],
                     ]);
                 }
+
+                $this->pastikanHariPembayaran($p);
 
                 if ($p->status === 'diajukan') {
                     $p->update([
@@ -257,6 +280,17 @@ class DompetController extends Controller
     /**
      * PATCH /api/pencairan/{pencairan}/selesai (pengurus)
      */
+    private function pastikanHariPembayaran(Pencairan $pencairan): void
+    {
+        $jadwal = $pencairan->jadwal()->lockForUpdate()->first();
+
+        if (! $jadwal?->tanggal_pencairan || $jadwal->tanggal_pencairan->isAfter(today())) {
+            throw ValidationException::withMessages([
+                'jadwal' => ['Pembayaran baru bisa dilakukan mulai hari pelaksanaan.'],
+            ]);
+        }
+    }
+
     public function selesai(Request $request, Pencairan $pencairan): JsonResponse
     {
         $pengurus = $request->user()->pengurus;
@@ -267,10 +301,16 @@ class DompetController extends Controller
         }
 
         try {
-            $pencairan->update([
-                'status' => 'selesai',
-                'id_pengurus' => $pengurus->id_pengurus,
-            ]);
+            DB::transaction(function () use ($pencairan, $pengurus) {
+                $p = Pencairan::whereKey($pencairan->id_pencairan)->lockForUpdate()->firstOrFail();
+                $this->pastikanHariPembayaran($p);
+
+                if ($p->status !== 'disetujui') {
+                    throw ValidationException::withMessages(['status' => ['Pencairan harus berstatus disetujui.']]);
+                }
+
+                $p->update(['status' => 'selesai', 'id_pengurus' => $pengurus->id_pengurus]);
+            });
         } catch (QueryException $e) {
             if ($message = DatabaseError::triggerMessage($e)) {
                 return response()->json(['message' => $message], 422);
@@ -297,7 +337,7 @@ class DompetController extends Controller
             'catatan' => ['nullable', 'string'],
         ]);
 
-        if (in_array($pencairan->status, ['selesai', 'ditolak'], true)) {
+        if (in_array($pencairan->status, ['selesai', 'ditolak', 'batal'], true)) {
             return response()->json(['message' => 'Pencairan ini sudah final.'], 422);
         }
 
@@ -347,6 +387,7 @@ class DompetController extends Controller
             'status' => $p->status,
             'catatan' => $p->catatan,
             'diproses_oleh' => $p->pengurus?->only(['id_pengurus', 'nama']),
+            'boleh_bayar' => $p->jadwal?->tanggal_pencairan?->lte(today()) ?? false,
             'diproses_pada' => $p->tanggal_pencairan?->toIso8601String(),
             'diajukan_pada' => $p->tanggal_pengajuan?->toIso8601String(),
             'tanggal_pengajuan' => $p->tanggal_pengajuan?->toIso8601String(),

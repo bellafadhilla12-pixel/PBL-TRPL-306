@@ -18,6 +18,9 @@ class Antrian extends Model
         'id_warga',
         'id_jadwal',
         'no_antrian',
+        'slot_mulai',
+        'slot_selesai',
+        'jenis_sampah',
         'waktu_daftar',
         'status',
     ];
@@ -26,6 +29,7 @@ class Antrian extends Model
     {
         return [
             'no_antrian' => 'integer',
+            'jenis_sampah' => 'array',
             'waktu_daftar' => 'datetime',
         ];
     }
