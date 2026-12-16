@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../services/api_client.dart';
@@ -34,15 +36,64 @@ class _DompetPageState extends State<DompetPage> {
 
   List<_Setoran> _semuaSetoran = const [];
   List<_Pencairan> _semuaPencairan = const [];
-  List<String> _daftarBulan = const [];
-
-  String _bulanSetor = '';
-  String _bulanCair = '';
+  static const int _batasPreview = 5;
+  int _bulanSetor = DateTime.now().month;
+  int _tahunSetor = DateTime.now().year;
+  int _bulanCair = DateTime.now().month;
+  int _tahunCair = DateTime.now().year;
+  bool _memuatSetoran = true;
+  bool _memuatPencairan = true;
+  String? _errorSetoran;
+  String? _errorPencairan;
+  int _permintaanSetoran = 0;
+  int _permintaanPencairan = 0;
+  _JadwalTimbang? _jadwalTimbang;
+  Timer? _timerJadwal;
+  bool _memuatJadwal = false;
 
   @override
   void initState() {
     super.initState();
     _muatDompet();
+    _muatSetoran();
+    _muatPencairan();
+    _muatJadwalTimbang();
+    // Perubahan jadwal di perangkat pengurus ikut diperbarui selama halaman terbuka.
+    _timerJadwal = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _muatJadwalTimbang(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _timerJadwal?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _muatJadwalTimbang() async {
+    if (!mounted || _memuatJadwal) return;
+    _memuatJadwal = true;
+    _JadwalTimbang? jadwal;
+    try {
+      final res = await ApiClient.jadwal(jenis: 'timbangan', upcoming: true);
+      if (res.isSuccess) {
+        final sekarang = DateTime.now().toUtc();
+        final daftar =
+            res.dataList
+                .map(_JadwalTimbang.fromJson)
+                .whereType<_JadwalTimbang>()
+                .where((item) => sekarang.isBefore(item.akhir))
+                .toList()
+              ..sort((a, b) => a.awal.compareTo(b.awal));
+        if (daftar.isNotEmpty) jadwal = daftar.first;
+      }
+    } catch (_) {
+      // Jangan tampilkan jadwal lama apabila data terbaru tidak dapat diperoleh.
+    } finally {
+      _memuatJadwal = false;
+      if (mounted) setState(() => _jadwalTimbang = jadwal);
+    }
   }
 
   Future<void> _muatDompet() async {
@@ -58,8 +109,6 @@ class _DompetPageState extends State<DompetPage> {
       final me = hasil[1];
       final transaksi = hasil[2];
 
-      final setoran = <_Setoran>[];
-      final pencairan = <_Pencairan>[];
       var saldo = 0;
       var saldoTersedia = 0;
       var nama = _nama;
@@ -69,18 +118,6 @@ class _DompetPageState extends State<DompetPage> {
         final data = dompet.data!;
         saldo = (data['saldo'] as num?)?.toInt() ?? 0;
         saldoTersedia = (data['saldo_tersedia'] as num?)?.toInt() ?? 0;
-
-        final riwayat = data['riwayat'];
-        if (riwayat is List) {
-          for (final item in riwayat.whereType<Map>()) {
-            final json = Map<String, dynamic>.from(item);
-            if (json['jenis']?.toString() == 'masuk') {
-              setoran.add(_Setoran.fromJson(json));
-            } else {
-              pencairan.add(_Pencairan.fromJson(json));
-            }
-          }
-        }
       }
 
       if (me.isSuccess && me.data != null) {
@@ -114,14 +151,6 @@ class _DompetPageState extends State<DompetPage> {
         }
       }
 
-      final bulan =
-          <String>{
-              ...setoran.map((e) => e.bulan),
-              ...pencairan.map((e) => e.bulan),
-              _bulanSekarang(),
-            }.where((e) => e.isNotEmpty).toList()
-            ..sort((a, b) => _bulanKeIndex(b).compareTo(_bulanKeIndex(a)));
-
       setState(() {
         _saldo = saldo;
         _saldoTersedia = saldoTersedia;
@@ -129,11 +158,6 @@ class _DompetPageState extends State<DompetPage> {
         _beratBulanIni = beratBulanIni;
         _nama = nama;
         _alamat = alamat;
-        _semuaSetoran = setoran;
-        _semuaPencairan = pencairan;
-        _daftarBulan = bulan;
-        _bulanSetor = _bulanSetor.isEmpty ? bulan.first : _bulanSetor;
-        _bulanCair = _bulanCair.isEmpty ? bulan.first : _bulanCair;
       });
     } catch (_) {
       // Biarkan halaman tetap tampil bila server belum menyala.
@@ -142,39 +166,111 @@ class _DompetPageState extends State<DompetPage> {
     }
   }
 
-  static const List<String> _namaBulan = [
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember',
-  ];
+  static const List<String> _namaBulan = ['Semua Bulan', ..._namaBulanPanjang];
 
-  static String _bulanSekarang() {
-    final now = DateTime.now();
-    return '${_namaBulan[now.month - 1]} ${now.year}';
+  String _labelPeriode(int bulan, int tahun) => '${_namaBulan[bulan]} $tahun';
+
+  String get _labelSetor => _labelPeriode(_bulanSetor, _tahunSetor);
+  String get _labelCair => _labelPeriode(_bulanCair, _tahunCair);
+
+  bool _sesuaiPeriode(String label, int bulan, int tahun) {
+    return bulan == 0
+        ? label.endsWith(' $tahun')
+        : label == _labelPeriode(bulan, tahun);
   }
 
-  static int _bulanKeIndex(String bulan) {
-    final parts = bulan.split(' ');
-    if (parts.length != 2) return 0;
-    final index = _namaBulan.indexOf(parts[0]);
-    final tahun = int.tryParse(parts[1]) ?? 0;
-    return tahun * 12 + (index < 0 ? 0 : index);
+  String _tanggalApi(DateTime date) => date.toIso8601String().split('T').first;
+
+  // Gunakan endpoint daftar transaksi yang sudah mendukung pagination.
+  // Endpoint tetap membatasi transaksi sesuai warga yang sedang login.
+  Future<void> _muatSetoran() async {
+    if (!mounted) return;
+    final nomorPermintaan = ++_permintaanSetoran;
+    final awal = DateTime(_tahunSetor, _bulanSetor == 0 ? 1 : _bulanSetor, 1);
+    final akhir = _bulanSetor == 0
+        ? DateTime(_tahunSetor, 12, 31)
+        : DateTime(_tahunSetor, _bulanSetor + 1, 0);
+
+    setState(() {
+      _memuatSetoran = true;
+      _errorSetoran = null;
+      _semuaSetoran = [];
+    });
+
+    try {
+      final res = await ApiClient.transaksiRekap(
+        dari: _tanggalApi(awal),
+        sampai: _tanggalApi(akhir),
+      );
+      if (!mounted || nomorPermintaan != _permintaanSetoran) return;
+      if (!res.isSuccess) {
+        setState(() => _errorSetoran = res.firstError);
+        return;
+      }
+
+      // Sama seperti riwayat dompet sebelumnya: hanya setoran sukses.
+      final setoran = res.dataList
+          .where((t) => t['status']?.toString() == 'sukses')
+          .map(_Setoran.fromTransaksi)
+          .toList();
+      setState(() => _semuaSetoran = setoran);
+    } catch (_) {
+      if (!mounted || nomorPermintaan != _permintaanSetoran) return;
+      setState(() => _errorSetoran = 'Gagal memuat riwayat setoran.');
+    } finally {
+      if (mounted && nomorPermintaan == _permintaanSetoran) {
+        setState(() => _memuatSetoran = false);
+      }
+    }
   }
 
-  List<_Setoran> get _setoran =>
-      _semuaSetoran.where((e) => e.bulan == _bulanSetor).toList();
-  List<_Pencairan> get _pencairan =>
-      _semuaPencairan.where((e) => e.bulan == _bulanCair).toList();
+  Future<void> _muatPencairan() async {
+    if (!mounted) return;
+    final nomorPermintaan = ++_permintaanPencairan;
+    setState(() {
+      _memuatPencairan = true;
+      _errorPencairan = null;
+      _semuaPencairan = [];
+    });
+
+    try {
+      final res = await ApiClient.pencairan();
+      if (!mounted || nomorPermintaan != _permintaanPencairan) return;
+      if (!res.isSuccess) {
+        setState(() => _errorPencairan = res.firstError);
+        return;
+      }
+      final pencairan = res.dataList.map(_Pencairan.fromPencairan).toList()
+        ..sort(
+          (a, b) =>
+              (b.waktu ?? DateTime(1900)).compareTo(a.waktu ?? DateTime(1900)),
+        );
+      setState(() => _semuaPencairan = pencairan);
+    } catch (_) {
+      if (!mounted || nomorPermintaan != _permintaanPencairan) return;
+      setState(() => _errorPencairan = 'Gagal memuat riwayat pencairan.');
+    } finally {
+      if (mounted && nomorPermintaan == _permintaanPencairan) {
+        setState(() => _memuatPencairan = false);
+      }
+    }
+  }
+
+  List<_Setoran> get _setoran => _semuaSetoran
+      .where((e) => _sesuaiPeriode(e.bulan, _bulanSetor, _tahunSetor))
+      .toList();
+
+  List<_Pencairan> get _pencairan => _semuaPencairan
+      .where((e) => _sesuaiPeriode(e.bulan, _bulanCair, _tahunCair))
+      .toList();
+
   int get _totalSetoran => _setoran.fold(0, (s, e) => s + e.nilai);
+
+  double? get _totalBeratSetoran {
+    final data = _setoran;
+    if (data.any((item) => item.beratKg == null)) return null;
+    return data.fold<double>(0.0, (total, item) => total + item.beratKg!);
+  }
 
   List<BoxShadow> _shadow([double alpha = 0.12]) => [
     BoxShadow(
@@ -289,57 +385,12 @@ class _DompetPageState extends State<DompetPage> {
 
       _pesan(res.isSuccess ? res.message : res.firstError);
 
-      if (res.isSuccess) await _muatDompet();
+      if (res.isSuccess) {
+        await Future.wait([_muatDompet(), _muatSetoran(), _muatPencairan()]);
+      }
     } catch (_) {
       _pesan('Gagal mengirim pengajuan. Cek koneksi server.');
     }
-  }
-
-  Future<void> _pilihBulan({
-    required String aktif,
-    required ValueChanged<String> onPilih,
-  }) async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: cardWhite,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 16),
-            const Text(
-              'Pilih Bulan Rekap',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-            ),
-            const SizedBox(height: 8),
-            for (final b in _daftarBulan)
-              ListTile(
-                leading: const Icon(
-                  Icons.calendar_month_outlined,
-                  color: darkGreen,
-                ),
-                title: Text(
-                  b,
-                  style: TextStyle(
-                    fontWeight: b == aktif ? FontWeight.bold : FontWeight.w500,
-                    color: b == aktif ? darkGreen : Colors.black87,
-                  ),
-                ),
-                trailing: b == aktif
-                    ? const Icon(Icons.check_circle, color: darkGreen)
-                    : null,
-                onTap: () => Navigator.pop(ctx, b),
-              ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-
-    if (picked != null && mounted) onPilih(picked);
   }
 
   @override
@@ -368,48 +419,94 @@ class _DompetPageState extends State<DompetPage> {
                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 12),
-              _pilihBulanCard(
-                _bulanSetor,
-                () => _pilihBulan(
-                  aktif: _bulanSetor,
-                  onPilih: (v) => setState(() => _bulanSetor = v),
-                ),
+              _pemilihPeriode(
+                bulan: _bulanSetor,
+                tahun: _tahunSetor,
+                memuat: _memuatSetoran,
+                onBulan: (v) {
+                  setState(() => _bulanSetor = v);
+                  _muatSetoran();
+                },
+                onTahun: (v) {
+                  setState(() => _tahunSetor = v);
+                  _muatSetoran();
+                },
               ),
               const SizedBox(height: 12),
-              _totalBar(),
-              const SizedBox(height: 10),
-              if (_setoran.isEmpty)
-                _kosong('Belum ada setoran di bulan ini.')
-              else
-                for (final s in _setoran) ...[
-                  _itemSetoran(s),
-                  const SizedBox(height: 10),
-                ],
-              const SizedBox(height: 14),
-              _tombolPdf(),
+              if (_memuatSetoran)
+                const Center(child: CircularProgressIndicator(color: darkGreen))
+              else if (_errorSetoran != null)
+                _pesanRiwayat(_errorSetoran!, _muatSetoran)
+              else ...[
+                _totalBar(),
+                const SizedBox(height: 10),
+                if (_setoran.isEmpty)
+                  _kosong('Belum ada setoran pada periode ini.')
+                else
+                  for (final s in _setoran.take(_batasPreview)) ...[
+                    _itemSetoran(s),
+                    const SizedBox(height: 10),
+                  ],
+                if (_setoran.length > _batasPreview)
+                  _tombolLihatSemua(
+                    _setoran.length,
+                    () => _lihatSemua(
+                      'Riwayat Setor Sampah',
+                      _labelSetor,
+                      _setoran,
+                      _itemSetoran,
+                    ),
+                  ),
+              ],
+              if (!_memuatSetoran &&
+                  !_memuatPencairan &&
+                  _errorSetoran == null &&
+                  _errorPencairan == null) ...[
+                const SizedBox(height: 14),
+                _tombolPdf(),
+              ],
               const SizedBox(height: 26),
               const Text(
                 'Riwayat Pencairan Dana',
                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 12),
-              _pilihBulanCard(
-                _bulanCair,
-                () => _pilihBulan(
-                  aktif: _bulanCair,
-                  onPilih: (v) => setState(() => _bulanCair = v),
-                ),
+              _pemilihPeriode(
+                bulan: _bulanCair,
+                tahun: _tahunCair,
+                memuat: _memuatPencairan,
+                onBulan: (v) => setState(() => _bulanCair = v),
+                onTahun: (v) => setState(() => _tahunCair = v),
               ),
               const SizedBox(height: 12),
-              if (_pencairan.isEmpty)
-                _kosong('Belum ada pencairan dana di bulan ini.')
-              else
-                for (final p in _pencairan) ...[
-                  _itemPencairan(p),
-                  const SizedBox(height: 10),
-                ],
-              const SizedBox(height: 18),
-              _jadwalCard(),
+              if (_memuatPencairan)
+                const Center(child: CircularProgressIndicator(color: darkGreen))
+              else if (_errorPencairan != null)
+                _pesanRiwayat(_errorPencairan!, _muatPencairan)
+              else ...[
+                if (_pencairan.isEmpty)
+                  _kosong('Belum ada pencairan dana pada periode ini.')
+                else
+                  for (final p in _pencairan.take(_batasPreview)) ...[
+                    _itemPencairan(p),
+                    const SizedBox(height: 10),
+                  ],
+                if (_pencairan.length > _batasPreview)
+                  _tombolLihatSemua(
+                    _pencairan.length,
+                    () => _lihatSemua(
+                      'Riwayat Pencairan Dana',
+                      _labelCair,
+                      _pencairan,
+                      _itemPencairan,
+                    ),
+                  ),
+              ],
+              if (_jadwalTimbang != null &&
+                  DateTime.now().toUtc().isBefore(_jadwalTimbang!.akhir)) ...[
+                const SizedBox(height: 18),
+                _jadwalCard(_jadwalTimbang!),
+              ],
             ],
           ),
         ),
@@ -634,71 +731,133 @@ class _DompetPageState extends State<DompetPage> {
     ),
   );
 
-  // ====== PILIH BULAN ======
-  Widget _pilihBulanCard(String bulan, VoidCallback onTap) => Material(
-    color: cardWhite,
-    borderRadius: BorderRadius.circular(14),
-    elevation: 4,
-    shadowColor: Colors.black38,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: mint.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Icons.calendar_today_outlined,
-                color: darkGreen,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Pilih Bulan Rekap',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: grey,
-                      fontWeight: FontWeight.w700,
-                    ),
+  // ====== FILTER BULAN DAN TAHUN ======
+  Widget _pemilihPeriode({
+    required int bulan,
+    required int tahun,
+    required bool memuat,
+    required ValueChanged<int> onBulan,
+    required ValueChanged<int> onTahun,
+  }) {
+    final tahunSekarang = DateTime.now().year;
+    return Row(
+      children: [
+        Expanded(
+          flex: 3,
+          child: _kotakFilter(
+            DropdownButton<int>(
+              value: bulan,
+              isExpanded: true,
+              items: List.generate(
+                _namaBulan.length,
+                (i) => DropdownMenuItem<int>(
+                  value: i,
+                  child: Text(
+                    _namaBulan[i],
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    bulan,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
+                ),
               ),
+              onChanged: memuat
+                  ? null
+                  : (v) {
+                      if (v != null && v != bulan) onBulan(v);
+                    },
             ),
-            const Text(
-              'Ubah',
-              style: TextStyle(
-                color: darkGreen,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(width: 2),
-            const Icon(Icons.keyboard_arrow_down_rounded, color: darkGreen),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 2,
+          child: _kotakFilter(
+            DropdownButton<int>(
+              value: tahun,
+              isExpanded: true,
+              items: [
+                for (int y = tahunSekarang; y >= 2000; y--)
+                  DropdownMenuItem<int>(
+                    value: y,
+                    child: Text('$y', style: const TextStyle(fontSize: 13)),
+                  ),
+              ],
+              onChanged: memuat
+                  ? null
+                  : (v) {
+                      if (v != null && v != tahun) onTahun(v);
+                    },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _kotakFilter(Widget child) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14),
+    decoration: BoxDecoration(
+      color: cardWhite,
+      borderRadius: BorderRadius.circular(20),
+      boxShadow: _shadow(0.08),
+    ),
+    child: DropdownButtonHideUnderline(child: child),
+  );
+
+  Widget _pesanRiwayat(String pesan, VoidCallback cobaLagi) => Center(
+    child: Column(
+      children: [
+        Text(pesan, textAlign: TextAlign.center),
+        TextButton(onPressed: cobaLagi, child: const Text('Coba Lagi')),
+      ],
     ),
   );
+
+  Widget _tombolLihatSemua(int jumlah, VoidCallback onPressed) => Center(
+    child: TextButton.icon(
+      onPressed: onPressed,
+      icon: const Icon(Icons.list_alt, size: 17),
+      label: Text('Lihat Semua ($jumlah)'),
+      style: TextButton.styleFrom(foregroundColor: darkGreen),
+    ),
+  );
+
+  Future<void> _lihatSemua<T>(
+    String judul,
+    String periode,
+    List<T> items,
+    Widget Function(T) pembuatItem,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(judul),
+        content: SizedBox(
+          width: 460,
+          height: MediaQuery.sizeOf(dialogContext).height * 0.48,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(periode, style: const TextStyle(fontSize: 12, color: grey)),
+              const SizedBox(height: 10),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: items.length,
+                  itemBuilder: (_, index) => pembuatItem(items[index]),
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _totalBar() => Container(
     width: double.infinity,
@@ -708,7 +867,7 @@ class _DompetPageState extends State<DompetPage> {
       borderRadius: BorderRadius.circular(14),
     ),
     child: Text(
-      'Total : ${_angka(_totalSetoran)}',
+      'Total: Rp ${_angka(_totalSetoran)}  |  Berat: ${_formatBeratKg(_totalBeratSetoran)}',
       style: const TextStyle(
         color: Color(0xFF0D5A47),
         fontSize: 11.5,
@@ -752,7 +911,16 @@ class _DompetPageState extends State<DompetPage> {
               ),
               const SizedBox(height: 3),
               Text(
-                s.berat,
+                'Berat: ${_formatBeratKg(s.beratKg)}',
+                style: const TextStyle(
+                  color: darkGreen,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                s.kode.isEmpty ? s.tanggal : '${s.tanggal} • ${s.kode}',
                 style: const TextStyle(
                   color: darkGreen,
                   fontSize: 11,
@@ -789,7 +957,7 @@ class _DompetPageState extends State<DompetPage> {
   Future<void> _cetakPdf() async {
     await LaporanExportService.cetakPdf(
       judul: 'Rekap Dompet Warga',
-      periode: _bulanSetor.isEmpty ? 'Semua data' : _bulanSetor,
+      periode: 'Setoran: $_labelSetor | Pencairan: $_labelCair',
       ringkasan: _ringkasanLaporan(),
       tabel: _tabelLaporan(),
       namaFile: 'TRIM_Dompet_${DateTime.now().millisecondsSinceEpoch}',
@@ -799,7 +967,7 @@ class _DompetPageState extends State<DompetPage> {
   Future<void> _simpanExcel() async {
     await LaporanExportService.simpanExcel(
       judul: 'Rekap Dompet Warga',
-      periode: _bulanSetor.isEmpty ? 'Semua data' : _bulanSetor,
+      periode: 'Setoran: $_labelSetor | Pencairan: $_labelCair',
       ringkasan: _ringkasanLaporan(),
       tabel: _tabelLaporan(),
       namaFile: 'TRIM_Dompet_${DateTime.now().millisecondsSinceEpoch}',
@@ -811,7 +979,9 @@ class _DompetPageState extends State<DompetPage> {
       'Nama: $_nama',
       'Saldo: Rp ${_angka(_saldo)}',
       'Saldo tersedia: Rp ${_angka(_saldoTersedia)}',
-      'Bulan: ${_bulanSetor.isEmpty ? 'Semua data' : _bulanSetor}',
+      'Periode setoran: $_labelSetor',
+      'Total berat setoran periode: ${_formatBeratKg(_totalBeratSetoran)}',
+      'Periode pencairan: $_labelCair',
     ];
   }
 
@@ -819,9 +989,23 @@ class _DompetPageState extends State<DompetPage> {
     return [
       LaporanTabel(
         judul: 'Riwayat Setoran',
-        kolom: const ['Keterangan', 'Berat/Tanggal', 'Nilai'],
+        kolom: const [
+          'Keterangan',
+          'Tanggal',
+          'Kode Transaksi',
+          'Berat (kg)',
+          'Nilai',
+        ],
         baris: _setoran
-            .map((item) => [item.judul, item.berat, 'Rp ${_angka(item.nilai)}'])
+            .map(
+              (item) => [
+                item.judul,
+                item.tanggal,
+                item.kode.isEmpty ? '-' : item.kode,
+                _formatBeratKg(item.beratKg, satuan: false),
+                'Rp ${_angka(item.nilai)}',
+              ],
+            )
             .toList(),
       ),
       LaporanTabel(
@@ -915,7 +1099,7 @@ class _DompetPageState extends State<DompetPage> {
   );
 
   // ====== JADWAL TIMBANG ======
-  Widget _jadwalCard() => Container(
+  Widget _jadwalCard(_JadwalTimbang jadwal) => Container(
     width: double.infinity,
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
@@ -943,10 +1127,10 @@ class _DompetPageState extends State<DompetPage> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Jadwal Timbang Posko\nRT 04',
-                      style: TextStyle(
+                      jadwal.judul,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 13,
                         fontWeight: FontWeight.w800,
@@ -963,9 +1147,11 @@ class _DompetPageState extends State<DompetPage> {
                       color: mint,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Text(
-                      'Segera',
-                      style: TextStyle(
+                    child: Text(
+                      DateTime.now().toUtc().isBefore(jadwal.awal)
+                          ? 'Segera'
+                          : 'Berlangsung',
+                      style: const TextStyle(
                         color: Color(0xFF0D5A47),
                         fontSize: 9.5,
                         fontWeight: FontWeight.w800,
@@ -975,9 +1161,9 @@ class _DompetPageState extends State<DompetPage> {
                 ],
               ),
               const SizedBox(height: 6),
-              const Text(
-                'Sabtu, 15 Mar 2026 (09:00 - 09:30 WIB)',
-                style: TextStyle(color: Colors.white70, fontSize: 10.5),
+              Text(
+                jadwal.labelWaktu,
+                style: const TextStyle(color: Colors.white70, fontSize: 10.5),
               ),
             ],
           ),
@@ -1027,32 +1213,156 @@ class _DompetPageState extends State<DompetPage> {
   }
 }
 
+// Jadwal ditampilkan dalam WIB, terlepas dari zona waktu perangkat warga.
+class _JadwalTimbang {
+  final String judul;
+  final DateTime tanggal;
+  final String mulai;
+  final String selesai;
+  final DateTime awal;
+  final DateTime akhir;
+
+  const _JadwalTimbang({
+    required this.judul,
+    required this.tanggal,
+    required this.mulai,
+    required this.selesai,
+    required this.awal,
+    required this.akhir,
+  });
+
+  static _JadwalTimbang? fromJson(Map<String, dynamic> json) {
+    if (json['jenis'] != 'timbangan' || json['status'] != 'aktif') {
+      return null;
+    }
+    final tanggal = DateTime.tryParse(json['tanggal']?.toString() ?? '');
+    if (tanggal == null) return null;
+    final mulai = _bacaJam(json['mulai'] ?? json['jam_mulai']);
+    final selesai = _bacaJam(json['selesai'] ?? json['jam_selesai']);
+    if (mulai == null || selesai == null) return null;
+
+    DateTime waktuWib(String jam) {
+      final bagian = jam.split(':');
+      return DateTime.utc(
+        tanggal.year,
+        tanggal.month,
+        tanggal.day,
+        int.parse(bagian[0]) - 7,
+        int.parse(bagian[1]),
+      );
+    }
+
+    final awal = waktuWib(mulai);
+    final akhir = waktuWib(selesai);
+    if (!akhir.isAfter(awal)) return null;
+    final judul = json['judul']?.toString().trim() ?? '';
+    return _JadwalTimbang(
+      judul: judul.isEmpty ? 'Jadwal Penimbangan Sampah' : judul,
+      tanggal: tanggal,
+      mulai: mulai,
+      selesai: selesai,
+      awal: awal,
+      akhir: akhir,
+    );
+  }
+
+  static String? _bacaJam(dynamic value) {
+    final cocok = RegExp(r'^(\d{1,2}):(\d{2})(?::\d{2})?(?:\s+WIB)?$')
+        .firstMatch(value?.toString().trim() ?? '');
+    if (cocok == null) return null;
+    final jam = int.parse(cocok.group(1)!);
+    final menit = int.parse(cocok.group(2)!);
+    if (jam > 23 || menit > 59) return null;
+    return '${jam.toString().padLeft(2, '0')}:${menit.toString().padLeft(2, '0')}';
+  }
+
+  String get labelWaktu {
+    const hari = [
+      'Senin',
+      'Selasa',
+      'Rabu',
+      'Kamis',
+      'Jumat',
+      'Sabtu',
+      'Minggu',
+    ];
+    return '${hari[tanggal.weekday - 1]}, ${_formatTanggal(tanggal)} '
+        '($mulai - $selesai WIB)';
+  }
+}
+
 class _Setoran {
   final String judul;
-  final String berat;
+  final String tanggal;
+  final String kode;
+  final double? beratKg;
   final int nilai;
   final IconData ikon;
   final String bulan;
 
   const _Setoran(
     this.judul,
-    this.berat,
+    this.tanggal,
     this.nilai,
     this.ikon, {
+    this.kode = '',
+    this.beratKg,
     this.bulan = '',
   });
 
-  factory _Setoran.fromJson(Map<String, dynamic> json) {
-    final tanggal = DateTime.tryParse(json['tanggal']?.toString() ?? '');
-    final keterangan = json['keterangan']?.toString() ?? '';
+  factory _Setoran.fromTransaksi(Map<String, dynamic> transaksi) {
+    final items = transaksi['items'];
+    final detail = items is List ? items.whereType<Map>().toList() : <Map>[];
+    final namaJenis = detail
+        .map(
+          (item) =>
+              (item['kategori'] ?? item['nama_sampah'] ?? 'sampah').toString(),
+        )
+        .toSet()
+        .toList();
+    final nama = namaJenis.isEmpty ? 'sampah' : namaJenis.join(', ');
+
+    // Gunakan total berat transaksi yang tercatat di backend.
+    var berat =
+        _bacaBerat(transaksi['total_berat_kg']) ??
+        _bacaBerat(transaksi['total_berat']);
+    if (berat == null && detail.isNotEmpty) {
+      final beratDetail = detail
+          .map((item) => _bacaBerat(item['berat_kg'] ?? item['berat']))
+          .toList();
+      if (beratDetail.every((nilai) => nilai != null)) {
+        berat = beratDetail.fold<double>(0.0, (total, nilai) => total + nilai!);
+      }
+    }
+
+    final tanggal = DateTime.tryParse(
+      (transaksi['tanggal'] ?? transaksi['tanggal_transaksi'] ?? '').toString(),
+    );
     return _Setoran(
-      json['judul']?.toString() ?? 'Setoran',
-      '${_formatTanggal(tanggal)}${keterangan.isEmpty ? '' : ' • $keterangan'}',
-      (json['nominal'] as num?)?.toInt() ?? 0,
+      'Setoran $nama',
+      _formatTanggal(tanggal),
+      (transaksi['total_nilai'] as num?)?.toInt() ?? 0,
       Icons.recycling,
+      kode: transaksi['kode_transaksi']?.toString() ?? '',
+      beratKg: berat,
       bulan: _bulanLabel(tanggal),
     );
   }
+}
+
+double? _bacaBerat(dynamic nilai) {
+  final berat = nilai is num ? nilai.toDouble() : double.tryParse('$nilai');
+  return berat != null && berat.isFinite && berat >= 0 ? berat : null;
+}
+
+String _formatBeratKg(double? berat, {bool satuan = true}) {
+  if (berat == null) return '-';
+  final teks = berat
+      .toStringAsFixed(2)
+      .replaceFirst(RegExp(r'0+$'), '')
+      .replaceFirst(RegExp(r'\.$'), '')
+      .replaceAll('.', ',');
+  return satuan ? '$teks kg' : teks;
 }
 
 class _Pencairan {
@@ -1060,16 +1370,31 @@ class _Pencairan {
   final String tanggal;
   final String status;
   final String bulan;
+  final DateTime? waktu;
 
   const _Pencairan(
     this.nominal,
     this.tanggal, {
     this.status = 'Berhasil',
     this.bulan = '',
+    this.waktu,
   });
 
+  factory _Pencairan.fromPencairan(Map<String, dynamic> json) {
+    return _Pencairan.fromJson({
+      'tanggal':
+          json['tanggal_pencairan'] ??
+          json['diproses_pada'] ??
+          json['tanggal_pengajuan'] ??
+          json['diajukan_pada'],
+      'nominal': json['nominal'] ?? json['jumlah'],
+      'status': json['status'],
+    });
+  }
+
   factory _Pencairan.fromJson(Map<String, dynamic> json) {
-    final tanggal = DateTime.tryParse(json['tanggal']?.toString() ?? '');
+    final tanggal = DateTime.tryParse(json['tanggal']?.toString() ?? '')
+        ?.toLocal();
     final status = json['status']?.toString() ?? '';
     final statusLabel = status.isEmpty
         ? 'Diajukan'
@@ -1079,6 +1404,7 @@ class _Pencairan {
       _formatTanggal(tanggal),
       status: statusLabel,
       bulan: _bulanLabel(tanggal),
+      waktu: tanggal,
     );
   }
 }
