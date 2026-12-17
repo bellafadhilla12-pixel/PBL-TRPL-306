@@ -95,7 +95,7 @@ class RekapController extends Controller
 
         $totalNilai = (float) $rows->sum('total_nilai');
 
-        $items = $rows->map(function ($r) {
+        $items = $rows->map(function ($r) use ($totalNilai){
             $kelompok = KelompokSampah::label((string) $r->kelompok);
 
             return [
