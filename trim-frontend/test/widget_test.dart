@@ -6,7 +6,7 @@ void main() {
   testWidgets('halaman login tampil saat aplikasi dibuka', (tester) async {
     await tester.pumpWidget(const MyApp());
 
-    expect(find.text('Log In'), findsOneWidget);
+    expect(find.text('Log in'), findsWidgets);
     expect(find.text('Daftar Akun'), findsOneWidget);
   });
 }

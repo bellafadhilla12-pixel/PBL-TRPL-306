@@ -15,10 +15,10 @@ use App\Models\TransaksiPenimbangan;
 use App\Models\Ubs;
 use App\Models\User;
 use App\Models\Warga;
+use App\Support\KategoriSampah as KelompokSampah;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
@@ -31,11 +31,14 @@ class DatabaseSeeder extends Seeder
         // Password dibuat acak (bukan kredensial default) lalu ditulis ke
         // storage/security/demo-users.local.json yang tidak di-commit.
         // -----------------------------------------------------------------
+        // Karakter aman dipakai dari charset tanpa `\`, `"`, `'`, dan backtick,
+        // supaya nilai di demo-users.local.json bisa di-copy apa adanya (JSON
+        // tidak perlu meng-escape karakter tsb, jadi tidak ada jebakan "\\").
         $demoPasswords = [
-            'pengurus' => Str::password(20),
-            'ubs' => Str::password(20),
-            '081234567890' => Str::password(20),
-            '081234567891' => Str::password(20),
+            'pengurus' => $this->safePassword(20),
+            'ubs' => $this->safePassword(20),
+            '081234567890' => $this->safePassword(20),
+            '081234567891' => $this->safePassword(20),
         ];
 
         $pengurusUser = User::create([
@@ -117,32 +120,32 @@ class DatabaseSeeder extends Seeder
         // -----------------------------------------------------------------
         $kategori = collect([
             // PLASTIK
-            ['nama_kategori' => 'Gelas cup bening bersih',      'harga_per_kg' => 4500,  'deskripsi' => 'Label dan tutup dibuang'],
-            ['nama_kategori' => 'Gelas cup bening kotor',       'harga_per_kg' => 2200,  'deskripsi' => 'Label & tutup dibuang'],
-            ['nama_kategori' => 'Botol plastik bersih',         'harga_per_kg' => 3800,  'deskripsi' => 'Label & tutup dilepas'],
-            ['nama_kategori' => 'Botol plastik kotor',          'harga_per_kg' => 1600,  'deskripsi' => 'Nilai lebih rendah dari botol bersih'],
-            ['nama_kategori' => 'Ember',                        'harga_per_kg' => 2500,  'deskripsi' => 'Barang plastik keras/tebal'],
-            ['nama_kategori' => 'Tutup galon',                  'harga_per_kg' => 3500,  'deskripsi' => 'Dipisah tersendiri'],
-            ['nama_kategori' => 'Tutup botol',                  'harga_per_kg' => 3000,  'deskripsi' => 'Dipisah tersendiri'],
-            ['nama_kategori' => 'Kresek/kantong asoy warna-warni', 'harga_per_kg' => 800, 'deskripsi' => 'Kering dan bersih'],
-            ['nama_kategori' => 'Ember hitam',                  'harga_per_kg' => 1500,  'deskripsi' => 'Dipisah dari ember warna'],
-            ['nama_kategori' => 'Kaset CD',                     'harga_per_kg' => 3500,  'deskripsi' => 'Plastik polikarbonat'],
-            ['nama_kategori' => 'HDPE',                         'harga_per_kg' => 4000,  'deskripsi' => 'Plastik jenis tebal (galon, botol tebal, dll)'],
-            ['nama_kategori' => 'Gelas cup warna',              'harga_per_kg' => 2000,  'deskripsi' => 'Dipisah dari cup bening'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'Gelas cup bening bersih',      'harga_per_kg' => 4500,  'deskripsi' => 'Label dan tutup dibuang'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'Gelas cup bening kotor',       'harga_per_kg' => 2200,  'deskripsi' => 'Label & tutup dibuang'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'Botol plastik bersih',         'harga_per_kg' => 3800,  'deskripsi' => 'Label & tutup dilepas'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'Botol plastik kotor',          'harga_per_kg' => 1600,  'deskripsi' => 'Nilai lebih rendah dari botol bersih'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'Ember',                        'harga_per_kg' => 2500,  'deskripsi' => 'Barang plastik keras/tebal'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'Tutup galon',                  'harga_per_kg' => 3500,  'deskripsi' => 'Dipisah tersendiri'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'Tutup botol',                  'harga_per_kg' => 3000,  'deskripsi' => 'Dipisah tersendiri'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'Kresek/kantong asoy warna-warni', 'harga_per_kg' => 800, 'deskripsi' => 'Kering dan bersih'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'Ember hitam',                  'harga_per_kg' => 1500,  'deskripsi' => 'Dipisah dari ember warna'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'Kaset CD',                     'harga_per_kg' => 3500,  'deskripsi' => 'Plastik polikarbonat'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'HDPE',                         'harga_per_kg' => 4000,  'deskripsi' => 'Plastik jenis tebal (galon, botol tebal, dll)'],
+            ['kelompok' => KelompokSampah::PLASTIK, 'nama_kategori' => 'Gelas cup warna',              'harga_per_kg' => 2000,  'deskripsi' => 'Dipisah dari cup bening'],
             // LIMBAH
-            ['nama_kategori' => 'Aki bekas',                    'harga_per_kg' => 12000, 'deskripsi' => 'Sisa air aki wajib dibuang dahulu'],
+            ['kelompok' => KelompokSampah::LIMBAH, 'nama_kategori' => 'Aki bekas',                    'harga_per_kg' => 12000, 'deskripsi' => 'Sisa air aki wajib dibuang dahulu'],
             // LOGAM
-            ['nama_kategori' => 'Kaleng alka (aluminium)',      'harga_per_kg' => 13000, 'deskripsi' => 'Kaleng minuman'],
-            ['nama_kategori' => 'Besi kropos',                  'harga_per_kg' => 3200,  'deskripsi' => 'Besi tua/berkarat'],
-            ['nama_kategori' => 'ALMA (aluminium)',             'harga_per_kg' => 15000, 'deskripsi' => 'Panci/wajan aluminium bekas'],
+            ['kelompok' => KelompokSampah::LOGAM, 'nama_kategori' => 'Kaleng alka (aluminium)',      'harga_per_kg' => 13000, 'deskripsi' => 'Kaleng minuman'],
+            ['kelompok' => KelompokSampah::LOGAM, 'nama_kategori' => 'Besi kropos',                  'harga_per_kg' => 3200,  'deskripsi' => 'Besi tua/berkarat'],
+            ['kelompok' => KelompokSampah::LOGAM, 'nama_kategori' => 'ALMA (aluminium)',             'harga_per_kg' => 15000, 'deskripsi' => 'Panci/wajan aluminium bekas'],
             // KERTAS/KARDUS
-            ['nama_kategori' => 'Karton/kardus',                'harga_per_kg' => 1800,  'deskripsi' => 'Dilipat, dipisah dari lakban plastik'],
-            ['nama_kategori' => 'Buku paket pelajaran',         'harga_per_kg' => 1500,  'deskripsi' => 'Sampul/cover harus dilepas dulu'],
-            ['nama_kategori' => 'HVS (kertas putih)',           'harga_per_kg' => 2400,  'deskripsi' => 'Kering dan tanpa klip/staples'],
-            ['nama_kategori' => 'Kertas padat',                 'harga_per_kg' => 1200,  'deskripsi' => 'Kertas campuran/tebal'],
-            ['nama_kategori' => 'Koran bekas',                  'harga_per_kg' => 1600,  'deskripsi' => 'Kering dan rapi'],
-            // LAINNYA
-            ['nama_kategori' => 'Minyak jelantah',              'harga_per_kg' => 6500,  'deskripsi' => 'Ditampung dalam jerigen/botol tertutup rapat'],
+            ['kelompok' => KelompokSampah::KERTAS_KARDUS, 'nama_kategori' => 'Karton/kardus',                'harga_per_kg' => 1800,  'deskripsi' => 'Dilipat, dipisah dari lakban plastik'],
+            ['kelompok' => KelompokSampah::KERTAS_KARDUS, 'nama_kategori' => 'Buku paket pelajaran',         'harga_per_kg' => 1500,  'deskripsi' => 'Sampul/cover harus dilepas dulu'],
+            ['kelompok' => KelompokSampah::KERTAS_KARDUS, 'nama_kategori' => 'HVS (kertas putih)',           'harga_per_kg' => 2400,  'deskripsi' => 'Kering dan tanpa klip/staples'],
+            ['kelompok' => KelompokSampah::KERTAS_KARDUS, 'nama_kategori' => 'Kertas padat',                 'harga_per_kg' => 1200,  'deskripsi' => 'Kertas campuran/tebal'],
+            ['kelompok' => KelompokSampah::KERTAS_KARDUS, 'nama_kategori' => 'Koran bekas',                  'harga_per_kg' => 1600,  'deskripsi' => 'Kering dan rapi'],
+            // LIMBAH
+            ['kelompok' => KelompokSampah::LIMBAH, 'nama_kategori' => 'Minyak jelantah',              'harga_per_kg' => 6500,  'deskripsi' => 'Ditampung dalam jerigen/botol tertutup rapat'],
         ])->mapWithKeys(fn (array $row) => [
             $row['nama_kategori'] => KategoriSampah::create($row + ['status' => 'aktif']),
         ]);
@@ -198,130 +201,7 @@ class DatabaseSeeder extends Seeder
             'status' => 'aktif',
         ]);
 
-        // -----------------------------------------------------------------
-        // Jadwal penimbangan
-        // -----------------------------------------------------------------
-        $jadwalHariIni = JadwalPenimbangan::create([
-            'id_pengurus' => $pengurus->id_pengurus,
-            'tanggal_penimbangan' => today(),
-            'waktu_mulai' => '13:00',
-            'waktu_selesai' => '15:00',
-            'kuota' => 30,
-            'status' => 'aktif',
-        ]);
-
-        $jadwalHariIni2 = JadwalPenimbangan::create([
-            'id_pengurus' => $pengurus->id_pengurus,
-            'tanggal_penimbangan' => today(),
-            'waktu_mulai' => '16:00',
-            'waktu_selesai' => '18:00',
-            'kuota' => 30,
-            'status' => 'aktif',
-        ]);
-
-        $jadwalBesok = JadwalPenimbangan::create([
-            'id_pengurus' => $pengurus->id_pengurus,
-            'tanggal_penimbangan' => today()->addDay(),
-            'waktu_mulai' => '08:00',
-            'waktu_selesai' => '11:00',
-            'kuota' => 30,
-            'status' => 'aktif',
-        ]);
-
-        // Antrean untuk transaksi hari ini.
-        $antrian1 = Antrian::create([
-            'id_warga' => $warga->id_warga,
-            'id_jadwal' => $jadwalHariIni->id_jadwal,
-        ]);
-
-        $antrian2 = Antrian::create([
-            'id_warga' => $warga->id_warga,
-            'id_jadwal' => $jadwalHariIni2->id_jadwal,
-        ]);
-
-        // Antrean aktif untuk banner/beranda warga.
-        Antrian::create([
-            'id_warga' => $warga->id_warga,
-            'id_jadwal' => $jadwalBesok->id_jadwal,
-        ]);
-
-        // -----------------------------------------------------------------
-        // Transaksi contoh; harga & subtotal dihitung trigger.
-        // -----------------------------------------------------------------
-        $this->buatTransaksi(
-            $antrian1,
-            $pengurus,
-            [['Botol plastik bersih', 2.5], ['Kaleng alka (aluminium)', 1.2]],
-            today()->subDays(6),
-        );
-
-        $this->buatTransaksi(
-            $antrian2,
-            $pengurus,
-            [['Karton/kardus', 3.0]],
-            today()->subDays(2),
-        );
-
-        // Sesi hari ini sudah selesai dipakai demo, sehingga banner warga
-        // mengarah ke jadwal besok yang masih benar-benar bisa diambil.
-        $jadwalHariIni->update(['status' => 'selesai']);
-        $jadwalHariIni2->update(['status' => 'selesai']);
-
-        // -----------------------------------------------------------------
-        // Jadwal pencairan & pencairan contoh
-        // -----------------------------------------------------------------
-        $jadwalCairPending = JadwalPencairan::create([
-            'id_pengurus' => $pengurus->id_pengurus,
-            'tanggal_pencairan' => today()->addDays(5),
-            'batas_pendaftaran' => today()->addDays(2),
-            'kuota' => 20,
-            'status' => 'aktif',
-        ]);
-
-        $jadwalCairSelesai = JadwalPencairan::create([
-            'id_pengurus' => $pengurus->id_pengurus,
-            'tanggal_pencairan' => today()->addDays(10),
-            'batas_pendaftaran' => today()->addDays(7),
-            'kuota' => 20,
-            'status' => 'aktif',
-        ]);
-
-        // Jadwal tambahan yang belum dipakai warga demo, agar tombol
-        // "Ajukan Pencairan" tetap bisa didemokan.
-        JadwalPencairan::create([
-            'id_pengurus' => $pengurus->id_pengurus,
-            'tanggal_pencairan' => today()->addDays(15),
-            'batas_pendaftaran' => today()->addDays(12),
-            'kuota' => 20,
-            'status' => 'aktif',
-        ]);
-
-        Pencairan::create([
-            'id_warga' => $warga->id_warga,
-            'id_jadwal_pencairan' => $jadwalCairPending->id_jadwal_pencairan,
-            'jumlah' => 5000,
-            'catatan' => 'Pengajuan contoh',
-            'tanggal_pengajuan' => today()->subDay(),
-        ]);
-
-        $selesai = Pencairan::create([
-            'id_warga' => $warga->id_warga,
-            'id_jadwal_pencairan' => $jadwalCairSelesai->id_jadwal_pencairan,
-            'jumlah' => 10000,
-            'catatan' => 'Pencairan contoh',
-            'tanggal_pengajuan' => today()->subDays(3),
-        ]);
-
-        $selesai->update([
-            'status' => 'disetujui',
-            'id_pengurus' => $pengurus->id_pengurus,
-        ]);
-        $selesai->refresh();
-        $selesai->update([
-            'status' => 'selesai',
-            'id_pengurus' => $pengurus->id_pengurus,
-        ]);
-
+        
         $demoFile = storage_path('security/demo-users.local.json');
         if (! is_dir(dirname($demoFile))) {
             @mkdir(dirname($demoFile), 0755, true);
@@ -337,6 +217,25 @@ class DatabaseSeeder extends Seeder
         $this->command?->info('Seeder trimset selesai.');
         $this->command?->info('Password akun demo (acak) ditulis ke: '.$demoFile);
         $this->command?->info('File tersebut sudah di-gitignore; jangan di-commit.');
+    }
+
+    /**
+     * Password acak dari charset yang aman di-copy dari JSON.
+     *
+     * Karakter `\`, `"`, `'`, dan backtick sengaja tidak dipakai karena
+     * membingungkan saat disalin dari file atau shell.
+     */
+    private function safePassword(int $length = 20): string
+    {
+        $alphabet = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+            .'!@#$%^&*()-_=+[]{};:,.?/';
+
+        $password = '';
+        for ($i = 0; $i < $length; $i++) {
+            $password .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+
+        return $password;
     }
 
     private function buatTransaksi(

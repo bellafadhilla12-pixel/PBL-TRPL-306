@@ -1,5 +1,12 @@
 # TRIM — Trash Recycling Information and Management
 
+## Aturan operasional terkini
+
+- Pengajuan pencairan hanya pada tanggal pelaksanaan (hari H), minimum Rp1.000. Aturan H-2 tidak berlaku lagi. Warga mengajukan dari kartu jadwal di Beranda; Dompet menampilkan saldo dan riwayat.
+- Pengurus baru bisa membayar mulai hari H. API menolak pengajuan atau pembayaran di luar aturan, meski dipanggil langsung.
+- Backend lokal standar memakai port `3000`. Cek `GET /api/health`; jika memakai `3333`, jalankan server pada port itu dan samakan `API_BASE_URL` di Flutter.
+- PHP runtime memakai `trim_app`; migrasi dan seed demo memakai `trim_admin`. Jangan seed atau reset database berisi data nyata.
+
 Aplikasi pengelolaan bank sampah untuk warga, pengurus, dan UBS (pengepul mitra).
 Project terdiri dari dua bagian yang terpisah:
 
@@ -49,15 +56,15 @@ DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_DATABASE=trimset
-DB_USERNAME=root
-DB_PASSWORD=
+DB_USERNAME=trim_app
+DB_PASSWORD=<password-akun-trim_app>
 ```
 
 Lalu:
 
 ```bash
-php artisan migrate --force
-php artisan db:seed --force
+powershell -File .\scripts\migrate.ps1 --force
+powershell -File .\scripts\seed.ps1
 php artisan serve --host=0.0.0.0 --port=3000
 ```
 
@@ -78,7 +85,7 @@ flutter run -d chrome
 ```
 
 Alamat API diatur lewat `--dart-define=API_BASE_URL=...` (dibaca oleh
-`lib/services/api_client.dart`). Tanpa dart-define, alamat default:
+`lib/core/config/api_config.dart`). Tanpa dart-define, alamat default:
 
 | Target | URL |
 |---|---|
@@ -92,7 +99,7 @@ Contoh menjalankan di HP fisik:
 flutter run --dart-define=API_BASE_URL=http://192.168.1.10:3000/api
 ```
 
-Server harus berjalan di port `3000`.
+Port default `3000`; port alternatif harus sama antara Laravel dan `API_BASE_URL`. Gunakan bind LAN hanya untuk pengujian HP pada jaringan tepercaya.
 
 ---
 
@@ -211,26 +218,37 @@ flutter build web --release
 
 ```text
 PBL-TRPL-306/
-├── trim-frontend/
-│   ├── lib/
-│   │   ├── screens/warga/       # beranda, antrean, dompet, katalog, profil
-│   │   ├── screens/pengurus/    # verifikasi, kelola jadwal, katalog, rekap
-│   │   ├── screens/ubs/         # profil & rekap UBS
-│   │   └── services/            # ApiClient & AnnouncementStore
-│   ├── android/ ios/ web/ ...
-│   └── test/
-└── trim-backend/
-    ├── app/Http/Controllers/Api/
-    ├── app/Models/
-    ├── app/Services/SaldoService.php
-    ├── database/migrations/     # hanya personal_access_tokens
-    ├── database/migrations-legacy/
-    ├── database/seeders/
-    └── trimset_final.sql
++- trim-frontend/
+|  +- lib/
+|  |  +- app/                  # MyApp, routes.dart, theme/, widgets/
+|  |  +- core/
+|  |  |  +- config/            # ApiConfig (base URL)
+|  |  |  +- models/            # SampahItem, KategoriSampah, SetoranSampah
+|  |  |  +- network/           # ApiClient, ApiResponse
+|  |  |  +- services/          # LaporanExportService
+|  |  |  +- session/           # SessionStore
+|  |  |  +- stores/            # ProfileStore, AnnouncementStore
+|  |  |  +- utils/             # Formatters, Validators, KategoriSampahStyle
+|  |  |  +- widgets/           # SampahCard, RoleBottomNav, OtpWhatsappDialog, TombolEkspor...
+|  |  +- features/
+|  |  |  +- auth/presentation/     # login, registrasi, lupa sandi, whatsapp gate
+|  |  |  +- warga/presentation/    # beranda, dompet, antrean, katalog, edukasi, profil
+|  |  |  +- pengurus/presentation/ # verifikasi, kelola, antrian, rekap, katalog, profil
+|  |  |  +- ubs/presentation/      # profil & rekap UBS
+|  |  +- main.dart
+|  +- android/ ios/ web/ ...
+|  +- test/
++- trim-backend/
+   +- app/Http/Controllers/Api/
+   +- app/Models/
+   +- app/Services/SaldoService.php
+   +- database/migrations/     # hanya personal_access_tokens
+   +- database/migrations-legacy/
+   +- database/seeders/
+   +- trimset_final.sql
 ```
 
 ---
-
 ## Anggota
 
 1. Maisha Adila Zahra — 4342501045

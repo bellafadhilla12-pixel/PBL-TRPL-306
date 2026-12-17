@@ -15,15 +15,18 @@ class KategoriSampah extends Model
 
     protected $fillable = [
         'nama_kategori',
+        'kelompok',
         'deskripsi',
         'harga_per_kg',
         'status',
+        'foto', // <-- tambah ini
     ];
 
     protected function casts(): array
     {
         return [
             'harga_per_kg' => 'decimal:2',
+            'foto' => 'string', // nullable, simpan jalur relativ
         ];
     }
 

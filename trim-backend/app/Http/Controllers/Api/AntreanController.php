@@ -24,6 +24,10 @@ class AntreanController extends Controller
         $data = $request->validate([
             'id_jadwal' => ['nullable', 'integer', 'exists:jadwal_penimbangan,id_jadwal'],
             'pengumuman_id' => ['nullable', 'integer', 'exists:jadwal_penimbangan,id_jadwal'],
+            'slot_mulai' => ['nullable', 'date_format:H:i'],
+            'slot_selesai' => ['nullable', 'date_format:H:i', 'after:slot_mulai'],
+            'jenis_sampah' => ['nullable', 'array'],
+            'jenis_sampah.*' => ['string', 'max:100'],
         ]);
 
         $idJadwal = $data['id_jadwal'] ?? $data['pengumuman_id'] ?? null;
@@ -42,7 +46,7 @@ class AntreanController extends Controller
             ], 422);
         }
 
-        return DB::transaction(function () use ($idJadwal, $warga) {
+        return DB::transaction(function () use ($idJadwal, $warga, $data) {
             $jadwal = JadwalPenimbangan::whereKey($idJadwal)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -80,6 +84,12 @@ class AntreanController extends Controller
             }
 
             try {
+                $slot = [
+                    'slot_mulai' => $data['slot_mulai'] ?? null,
+                    'slot_selesai' => $data['slot_selesai'] ?? null,
+                    'jenis_sampah' => $data['jenis_sampah'] ?? null,
+                ];
+
                 if ($existing) {
                     // Unique (id_warga, id_jadwal) membuat baris batal harus
                     // dipakai ulang, bukan dibuat baris baru.
@@ -90,12 +100,14 @@ class AntreanController extends Controller
                         'no_antrian' => $next,
                         'waktu_daftar' => now(),
                         'status' => 'menunggu',
+                        ...$slot,
                     ]);
                     $antrian = $existing;
                 } else {
                     $antrian = Antrian::create([
                         'id_warga' => $warga->id_warga,
                         'id_jadwal' => $jadwal->id_jadwal,
+                        ...$slot,
                     ]);
                 }
             } catch (QueryException $e) {
@@ -195,8 +207,12 @@ class AntreanController extends Controller
     private function payload(Antrian $a): array
     {
         $jadwal = $a->jadwal;
-        $mulai = $jadwal ? substr((string) $jadwal->waktu_mulai, 0, 5) : null;
-        $selesai = $jadwal ? substr((string) $jadwal->waktu_selesai, 0, 5) : null;
+        $mulai = $a->slot_mulai
+            ? substr((string) $a->slot_mulai, 0, 5)
+            : ($jadwal ? substr((string) $jadwal->waktu_mulai, 0, 5) : null);
+        $selesai = $a->slot_selesai
+            ? substr((string) $a->slot_selesai, 0, 5)
+            : ($jadwal ? substr((string) $jadwal->waktu_selesai, 0, 5) : null);
         $warga = $a->warga;
 
         return [
@@ -208,7 +224,7 @@ class AntreanController extends Controller
             'kode' => 'A-'.str_pad((string) $a->no_antrian, 2, '0', STR_PAD_LEFT),
             'slot_mulai' => $mulai,
             'slot_selesai' => $selesai,
-            'jenis_sampah' => [],
+            'jenis_sampah' => $a->jenis_sampah ?? [],
             'status' => $a->status,
             'tanggal' => $jadwal?->tanggal_penimbangan?->toDateString(),
             'judul' => 'Jadwal Penimbangan Sampah',

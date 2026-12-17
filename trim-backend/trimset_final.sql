@@ -89,6 +89,9 @@ CREATE TABLE `antrian` (
   `id_warga` int NOT NULL,
   `id_jadwal` int NOT NULL,
   `no_antrian` int NOT NULL DEFAULT '0',
+  `slot_mulai` varchar(8) DEFAULT NULL,
+  `slot_selesai` varchar(8) DEFAULT NULL,
+  `jenis_sampah` json DEFAULT NULL,
   `waktu_daftar` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `status` enum('menunggu','selesai','batal') DEFAULT 'menunggu',
   PRIMARY KEY (`id_antrian`),
@@ -105,7 +108,7 @@ CREATE TABLE `antrian` (
 
 LOCK TABLES `antrian` WRITE;
 /*!40000 ALTER TABLE `antrian` DISABLE KEYS */;
-INSERT INTO `antrian` VALUES (1,1,1,1,'2026-10-28 04:56:48','selesai'),(2,1,2,1,'2026-10-28 04:56:48','selesai'),(3,1,3,1,'2026-10-28 04:56:48','menunggu');
+INSERT INTO `antrian` (`id_antrian`,`id_warga`,`id_jadwal`,`no_antrian`,`waktu_daftar`,`status`) VALUES (1,1,1,1,'2026-10-28 04:56:48','selesai'),(2,1,2,1,'2026-10-28 04:56:48','selesai'),(3,1,3,1,'2026-10-28 04:56:48','menunggu');
 /*!40000 ALTER TABLE `antrian` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!50003 SET @saved_cs_client      = @@character_set_client */ ;
@@ -396,8 +399,10 @@ CREATE TABLE `kategori_sampah` (
   `id_kategori` int NOT NULL AUTO_INCREMENT,
   `nama_kategori` varchar(100) NOT NULL,
   `deskripsi` text,
+  `foto` varchar(255) DEFAULT NULL,
   `harga_per_kg` decimal(10,2) NOT NULL,
   `status` enum('aktif','nonaktif') DEFAULT 'aktif',
+  `kelompok` enum('PLASTIK','LOGAM','KERTAS/KARDUS','LIMBAH','LAINNYA') NOT NULL DEFAULT 'LAINNYA',
   PRIMARY KEY (`id_kategori`)
 ) ENGINE=InnoDB AUTO_INCREMENT=23 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -408,29 +413,29 @@ CREATE TABLE `kategori_sampah` (
 
 LOCK TABLES `kategori_sampah` WRITE;
 /*!40000 ALTER TABLE `kategori_sampah` DISABLE KEYS */;
-INSERT INTO `kategori_sampah` VALUES
-(1,'Gelas cup bening bersih','Label dan tutup dibuang',4500.00,'aktif'),
-(2,'Gelas cup bening kotor','Label & tutup dibuang',2200.00,'aktif'),
-(3,'Botol plastik bersih','Label & tutup dilepas',3800.00,'aktif'),
-(4,'Botol plastik kotor','Nilai lebih rendah dari botol bersih',1600.00,'aktif'),
-(5,'Ember','Barang plastik keras/tebal',2500.00,'aktif'),
-(6,'Tutup galon','Dipisah tersendiri',3500.00,'aktif'),
-(7,'Tutup botol','Dipisah tersendiri',3000.00,'aktif'),
-(8,'Kresek/kantong asoy warna-warni','Kering dan bersih',800.00,'aktif'),
-(9,'Ember hitam','Dipisah dari ember warna',1500.00,'aktif'),
-(10,'Kaset CD','Plastik polikarbonat',3500.00,'aktif'),
-(11,'HDPE','Plastik jenis tebal (galon, botol tebal, dll)',4000.00,'aktif'),
-(12,'Gelas cup warna','Dipisah dari cup bening',2000.00,'aktif'),
-(13,'Aki bekas','Sisa air aki wajib dibuang dahulu',12000.00,'aktif'),
-(14,'Kaleng alka (aluminium)','Kaleng minuman',13000.00,'aktif'),
-(15,'Besi kropos','Besi tua/berkarat',3200.00,'aktif'),
-(16,'ALMA (aluminium)','Panci/wajan aluminium bekas',15000.00,'aktif'),
-(17,'Karton/kardus','Dilipat, dipisah dari lakban plastik',1800.00,'aktif'),
-(18,'Buku paket pelajaran','Sampul/cover harus dilepas dulu',1500.00,'aktif'),
-(19,'HVS (kertas putih)','Kering dan tanpa klip/staples',2400.00,'aktif'),
-(20,'Kertas padat','Kertas campuran/tebal',1200.00,'aktif'),
-(21,'Koran bekas','Kering dan rapi',1600.00,'aktif'),
-(22,'Minyak jelantah','Ditampung dalam jerigen/botol tertutup rapat',6500.00,'aktif');
+INSERT INTO `kategori_sampah` (`id_kategori`,`nama_kategori`,`deskripsi`,`harga_per_kg`,`status`,`kelompok`) VALUES
+(1,'Gelas cup bening bersih','Label dan tutup dibuang',4500.00,'aktif','PLASTIK'),
+(2,'Gelas cup bening kotor','Label & tutup dibuang',2200.00,'aktif','PLASTIK'),
+(3,'Botol plastik bersih','Label & tutup dilepas',3800.00,'aktif','PLASTIK'),
+(4,'Botol plastik kotor','Nilai lebih rendah dari botol bersih',1600.00,'aktif','PLASTIK'),
+(5,'Ember','Barang plastik keras/tebal',2500.00,'aktif','PLASTIK'),
+(6,'Tutup galon','Dipisah tersendiri',3500.00,'aktif','PLASTIK'),
+(7,'Tutup botol','Dipisah tersendiri',3000.00,'aktif','PLASTIK'),
+(8,'Kresek/kantong asoy warna-warni','Kering dan bersih',800.00,'aktif','PLASTIK'),
+(9,'Ember hitam','Dipisah dari ember warna',1500.00,'aktif','PLASTIK'),
+(10,'Kaset CD','Plastik polikarbonat',3500.00,'aktif','PLASTIK'),
+(11,'HDPE','Plastik jenis tebal (galon, botol tebal, dll)',4000.00,'aktif','PLASTIK'),
+(12,'Gelas cup warna','Dipisah dari cup bening',2000.00,'aktif','PLASTIK'),
+(13,'Aki bekas','Sisa air aki wajib dibuang dahulu',12000.00,'aktif','LIMBAH'),
+(14,'Kaleng alka (aluminium)','Kaleng minuman',13000.00,'aktif','LOGAM'),
+(15,'Besi kropos','Besi tua/berkarat',3200.00,'aktif','LOGAM'),
+(16,'ALMA (aluminium)','Panci/wajan aluminium bekas',15000.00,'aktif','LOGAM'),
+(17,'Karton/kardus','Dilipat, dipisah dari lakban plastik',1800.00,'aktif','KERTAS/KARDUS'),
+(18,'Buku paket pelajaran','Sampul/cover harus dilepas dulu',1500.00,'aktif','KERTAS/KARDUS'),
+(19,'HVS (kertas putih)','Kering dan tanpa klip/staples',2400.00,'aktif','KERTAS/KARDUS'),
+(20,'Kertas padat','Kertas campuran/tebal',1200.00,'aktif','KERTAS/KARDUS'),
+(21,'Koran bekas','Kering dan rapi',1600.00,'aktif','KERTAS/KARDUS'),
+(22,'Minyak jelantah','Ditampung dalam jerigen/botol tertutup rapat',6500.00,'aktif','LIMBAH');
 /*!40000 ALTER TABLE `kategori_sampah` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -455,7 +460,7 @@ CREATE TABLE `migrations` (
 
 LOCK TABLES `migrations` WRITE;
 /*!40000 ALTER TABLE `migrations` DISABLE KEYS */;
-INSERT INTO `migrations` VALUES (1,'2026_10_27_194914_create_personal_access_tokens_table',1),(2,'2026_10_28_000001_encrypt_sensitive_columns',2),(3,'2026_12_02_080612_create_edukasi_table',3),(4,'2026_12_03_012254_add_profile_fields_to_warga_table',4),(5,'2026_12_03_012256_add_otp_metadata_to_password_reset_tokens',4);
+INSERT INTO `migrations` VALUES (1,'2026_10_27_194914_create_personal_access_tokens_table',1),(2,'2026_10_28_000001_encrypt_sensitive_columns',2),(3,'2026_12_02_080612_create_edukasi_table',3),(4,'2026_12_03_012254_add_profile_fields_to_warga_table',4),(5,'2026_12_03_012256_add_otp_metadata_to_password_reset_tokens',4),(6,'2026_12_06_140438_add_whatsapp_group_joined_at_to_warga_table',5),(7,'2026_12_06_140439_add_delivery_metadata_to_password_reset_tokens',5),(8,'2026_12_07_153747_add_whatsapp_fields_to_pengurus_and_ubs_tables',6),(9,'2026_12_12_000001_encrypt_warga_no_hp',7),(10,'2026_12_14_000001_add_slot_fields_to_antrian_table',8),(11,'2026_12_15_000001_add_foto_to_kategori_sampah_table',9),(12,'2026_12_15_000002_reencrypt_plaintext_pencairan_catatan',10),(13,'2026_12_16_074459_align_cashout_registration_with_schedule_date',11),(14,'2026_12_16_092617_add_batal_status_to_pencairan',12),(15,'2026_12_16_100000_align_pencairan_trigger_with_same_day_rule',13),(16,'2026_12_17_001601_add_kelompok_to_kategori_sampah_table',14);
 /*!40000 ALTER TABLE `migrations` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -509,7 +514,7 @@ CREATE TABLE `pencairan` (
   `tanggal_pencairan` timestamp NULL DEFAULT NULL,
   `jumlah` decimal(12,2) NOT NULL,
   `catatan` text,
-  `status` enum('diajukan','disetujui','selesai','ditolak') DEFAULT 'diajukan',
+  `status` enum('diajukan','disetujui','selesai','ditolak','batal') DEFAULT 'diajukan',
   PRIMARY KEY (`id_pencairan`),
   UNIQUE KEY `uq_pencairan_warga_jadwal` (`id_warga`,`id_jadwal_pencairan`),
   KEY `id_jadwal_pencairan` (`id_jadwal_pencairan`),
@@ -543,7 +548,7 @@ DELIMITER ;;
   DECLARE v_ver     VARCHAR(20);
   DECLARE v_kuota   INT;
   DECLARE v_status  VARCHAR(20);
-  DECLARE v_batas   DATE;
+  DECLARE v_tanggal DATE;
   DECLARE v_terisi  INT;
   DECLARE v_saldo   DECIMAL(12,2);
   DECLARE v_pending DECIMAL(12,2);
@@ -553,17 +558,21 @@ DELIMITER ;;
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Warga belum terverifikasi';
   END IF;
 
-  SELECT `kuota`, `status`, `batas_pendaftaran` INTO v_kuota, v_status, v_batas
+  SELECT `kuota`, `status`, `tanggal_pencairan` INTO v_kuota, v_status, v_tanggal
     FROM `jadwal_pencairan` WHERE `id_jadwal_pencairan` = NEW.`id_jadwal_pencairan` FOR UPDATE;
   IF v_status IS NULL OR v_status <> 'aktif' THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Jadwal pencairan tidak aktif';
   END IF;
-  IF CURDATE() > v_batas THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pendaftaran pencairan sudah ditutup';
+  IF v_tanggal IS NULL OR CURDATE() <> v_tanggal THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pengajuan pencairan hanya dibuka pada hari pelaksanaan';
+  END IF;
+
+  IF NEW.`jumlah` < 1000 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Nominal pencairan minimal Rp 1.000';
   END IF;
 
   SELECT COUNT(*) INTO v_terisi FROM `pencairan`
-   WHERE `id_jadwal_pencairan` = NEW.`id_jadwal_pencairan` AND `status` <> 'ditolak';
+   WHERE `id_jadwal_pencairan` = NEW.`id_jadwal_pencairan` AND `status` NOT IN ('ditolak','batal');
   IF v_terisi >= v_kuota THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Kuota pencairan sudah penuh';
   END IF;
@@ -593,12 +602,14 @@ DELIMITER ;
 /*!50003 SET sql_mode              = 'NO_AUTO_VALUE_ON_ZERO' */ ;
 DELIMITER ;;
 /*!50003 CREATE*/ /*!50017 DEFINER=`root`@`localhost`*/ /*!50003 TRIGGER `before_pencairan_update` BEFORE UPDATE ON `pencairan` FOR EACH ROW BEGIN
+  DECLARE v_tanggal DATE;
+
   IF NEW.`id_warga` <> OLD.`id_warga` OR NEW.`jumlah` <> OLD.`jumlah`
      OR NEW.`id_jadwal_pencairan` <> OLD.`id_jadwal_pencairan` THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Warga, jumlah, dan jadwal pencairan tidak dapat diubah';
   END IF;
 
-  IF OLD.`status` IN ('selesai','ditolak') AND NEW.`status` <> OLD.`status` THEN
+  IF OLD.`status` IN ('selesai','ditolak','batal') AND NEW.`status` <> OLD.`status` THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pencairan sudah final';
   END IF;
 
@@ -608,6 +619,14 @@ DELIMITER ;;
 
   IF NEW.`status` IN ('disetujui','selesai','ditolak') AND NEW.`id_pengurus` IS NULL THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pengurus pemroses wajib diisi';
+  END IF;
+
+  IF NEW.`status` IN ('disetujui','selesai') AND OLD.`status` <> NEW.`status` THEN
+    SELECT `tanggal_pencairan` INTO v_tanggal
+      FROM `jadwal_pencairan` WHERE `id_jadwal_pencairan` = NEW.`id_jadwal_pencairan`;
+    IF v_tanggal IS NULL OR CURDATE() < v_tanggal THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Pembayaran pencairan baru dibuka pada hari pelaksanaan';
+    END IF;
   END IF;
 
   IF NEW.`status` = 'selesai' AND OLD.`status` <> 'selesai' THEN

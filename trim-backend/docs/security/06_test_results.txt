@@ -1,10 +1,10 @@
-﻿Security tests 2026-12-12T12:15:47
+﻿Security tests 2026-12-16T10:13:08
 
 PASS allow  [trim_app] SELECT warga -> 2
 PASS allow  [trim_app] SELECT saldo -> 2
 PASS allow  [trim_app] SELECT edukasi -> 3
-PASS allow  [trim_app] SELECT password_reset_tokens -> 0
-PASS allow  [trim_app] SELECT personal_access_tokens -> 0
+PASS allow  [trim_app] SELECT password_reset_tokens -> 8
+PASS allow  [trim_app] SELECT personal_access_tokens -> 4
 PASS allow  [trim_app] INSERT users+warga (transaction rollback) -> ok
 PASS allow  [trim_app] UPDATE warga (transaction rollback) -> ok
 PASS allow  [trim_app] INSERT transaksi+detail (transaction rollback) -> ok
@@ -13,9 +13,9 @@ PASS allow  [trim_app] UPDATE pencairan (transaction rollback) -> ok
 PASS allow  [trim_app] UPDATE antrian (transaction rollback) -> ok
 PASS allow  [trim_app] INSERT audit_log -> ok
 PASS allow  [trim_reader] SELECT v_warga_publik -> 2
-PASS allow  [trim_reader] SELECT v_kategori_aktif -> 22
-PASS allow  [trim_reader] SELECT v_transaksi_ringkas -> 2
-PASS allow  [trim_reader] SELECT v_pencairan_ringkas -> 2
+PASS allow  [trim_reader] SELECT v_kategori_aktif -> 24
+PASS allow  [trim_reader] SELECT v_transaksi_ringkas -> 3
+PASS allow  [trim_reader] SELECT v_pencairan_ringkas -> 3
 PASS allow  [trim_reader] SELECT v_rekap_kas -> 1
 PASS deny   [trim_app] SELECT mysql.user -> ERROR 1142 (42000) at line 1: SELECT command denied to user 'trim_app'@'localhost' for table 'user'
 PASS deny   [trim_app] DROP TABLE probe -> ERROR 1142 (42000) at line 1: DROP command denied to user 'trim_app'@'localhost' for table '__ddl_probe__'

@@ -1,9 +1,16 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'screens/warga/login_warga_screen.dart';
 
-void main() {
+import 'app/app.dart';
+import 'core/session/session_store.dart';
+
+export 'app/app.dart' show MyApp, NoStretchScrollBehavior;
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Pulihkan sesi tersimpan sebelum layar pertama dipilih.
+  await SessionStore.restore();
 
   SystemChrome.setEnabledSystemUIMode(
     SystemUiMode.edgeToEdge,
@@ -19,48 +26,4 @@ void main() {
   );
 
   runApp(const MyApp());
-}
-
-class NoStretchScrollBehavior extends MaterialScrollBehavior {
-  const NoStretchScrollBehavior();
-
-  @override
-  Widget buildOverscrollIndicator(
-    BuildContext context,
-    Widget child,
-    ScrollableDetails details,
-  ) {
-    return child;
-  }
-
-  @override
-  ScrollPhysics getScrollPhysics(BuildContext context) {
-    return const ClampingScrollPhysics();
-  }
-}
-
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'TRIM',
-      debugShowCheckedModeBanner: false,
-
-      scrollBehavior: const NoStretchScrollBehavior(),
-
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF1B6E5C),
-        ),
-        useMaterial3: true,
-
-        scaffoldBackgroundColor:
-            const Color(0xFFF3F1E9),
-      ),
-
-      home: const LoginScreenWarga(),
-    );
-  }
 }

@@ -75,6 +75,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::get('/dompet', [DompetController::class, 'show']);
         Route::get('/pencairan', [DompetController::class, 'pencairanIndex']);
+        Route::patch('/pencairan/{pencairan}/batal', [DompetController::class, 'batalkan'])->middleware('role:warga');
         Route::post('/pencairan', [DompetController::class, 'storePencairan']);
 
         // Warga melihat miliknya, pengurus/UBS melihat semua.
@@ -116,6 +117,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/pencairan/{pencairan}/setujui', [DompetController::class, 'setujui']);
         Route::patch('/pencairan/{pencairan}/selesai', [DompetController::class, 'selesai']);
         Route::patch('/pencairan/{pencairan}/tolak', [DompetController::class, 'tolak']);
+
+        // Foto katalog (galeri); upload/hapus via POST/DELETE.
+        Route::post('/katalog/{katalog}/foto', [KatalogController::class, 'uploadFoto']);
+        Route::delete('/katalog/{katalog}/foto', [KatalogController::class, 'hapusFoto']);
     });
 
     // -----------------------------------------------------------------

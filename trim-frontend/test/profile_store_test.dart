@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:trim_pbl306/services/profile_store.dart';
+import 'package:trim_pbl306/core/stores/profile_store.dart';
 
 void main() {
   group('normalisasi nomor', () {
@@ -48,3 +48,4 @@ void main() {
     });
   });
 }
+
