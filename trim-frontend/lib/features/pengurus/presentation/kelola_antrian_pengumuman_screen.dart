@@ -633,28 +633,30 @@ class _KelolaAntrianPengumumanScreenState
             ),
           ),
         ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _field(
-                'Waktu Mulai',
-                _dropdown(mulai, waktuMulaiOptions, (v) {
-                  if (v != null) _ubahMulai(v);
-                }),
+        if (timbangan) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _field(
+                  'Waktu Mulai',
+                  _dropdown(mulai, waktuMulaiOptions, (v) {
+                    if (v != null) _ubahMulai(v);
+                  }),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _field(
-                'Waktu Selesai',
-                _dropdown(selesai, waktuSelesaiOptions, (v) {
-                  if (v != null) _ubahSelesai(v);
-                }),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _field(
+                  'Waktu Selesai',
+                  _dropdown(selesai, waktuSelesaiOptions, (v) {
+                    if (v != null) _ubahSelesai(v);
+                  }),
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
         const SizedBox(height: 14),
         timbangan ? _kuotaTimbang() : _kuotaDana(),
         const SizedBox(height: 10),
@@ -847,15 +849,17 @@ class _KelolaAntrianPengumumanScreenState
             ),
           ],
         ),
-        const Divider(height: 20),
-        Row(
-          children: [
-            Expanded(child: _infoJadwal('Waktu Mulai', _jamCard(jadwal.mulai))),
-            Expanded(
-              child: _infoJadwal('Waktu Selesai', _jamCard(jadwal.selesai)),
-            ),
-          ],
-        ),
+        if (jadwal.isTimbangan) ...[
+          const Divider(height: 20),
+          Row(
+            children: [
+              Expanded(child: _infoJadwal('Waktu Mulai', _jamCard(jadwal.mulai))),
+              Expanded(
+                child: _infoJadwal('Waktu Selesai', _jamCard(jadwal.selesai)),
+              ),
+            ],
+          ),
+        ],
       ],
     ),
   );
@@ -1453,31 +1457,41 @@ class _KelolaAntrianPengumumanScreenState
       _message('Kuota pencairan minimal 1 warga.');
       return;
     }
-    final start = _parseTime(mulai);
-    final end = _parseTime(selesai);
+    if (timbangan) {
+      final start = _parseTime(mulai);
+      final end = _parseTime(selesai);
 
-    if (end <= start) {
-      _message('Waktu selesai harus setelah waktu mulai.');
-      return;
-    }
+      if (end <= start) {
+        _message('Waktu selesai harus setelah waktu mulai.');
+        return;
+      }
 
-    if ((end - start) % 30 != 0) {
-      _message('Durasi sesi harus kelipatan 30 menit.');
-      return;
-    }
+      if ((end - start) % 30 != 0) {
+        _message('Durasi sesi harus kelipatan 30 menit.');
+        return;
+      }
 
-    if (waktuSelesaiSesi.isBefore(DateTime.now())) {
-      _message(
-        'Waktu sesi sudah lewat. Pilih tanggal atau waktu yang akan datang.',
-      );
-      return;
+      if (waktuSelesaiSesi.isBefore(DateTime.now())) {
+        _message(
+          'Waktu sesi sudah lewat. Pilih tanggal atau waktu yang akan datang.',
+        );
+        return;
+      }
+    } else {
+      final now = DateTime.now();
+      final hariIni = DateTime(now.year, now.month, now.day);
+      final hariJadwal = DateTime(tanggal.year, tanggal.month, tanggal.day);
+      if (hariJadwal.isBefore(hariIni)) {
+        _message('Pilih tanggal pelaksanaan hari ini atau setelahnya.');
+        return;
+      }
     }
 
     final pengumuman = AnnouncementData(
       jenis: timbangan ? 'timbangan' : 'pencairan',
       tanggal: tanggal,
-      mulai: mulai,
-      selesai: selesai,
+      mulai: timbangan ? mulai : '',
+      selesai: timbangan ? selesai : '',
       kuota: timbangan ? kapasitasWarga : kuotaPencairan,
       batasPendaftaran: tanggal,
       diterbitkanPada: DateTime.now(),
@@ -1513,10 +1527,12 @@ class _KelolaAntrianPengumumanScreenState
           _jadwalDanaDipilih = null;
         }
       });
+      final infoJam = pengumuman.isTimbangan
+          ? ', pukul ${pengumuman.mulai}–${pengumuman.selesai}'
+          : '';
       _message(
         'Pengumuman ${pengumuman.isTimbangan ? 'penimbangan sampah' : 'pencairan dana'} '
-        'berhasil dikirim untuk ${_formatTanggal(pengumuman.tanggal)}, '
-        'pukul ${pengumuman.mulai}–${pengumuman.selesai}.',
+        'berhasil dikirim untuk ${_formatTanggal(pengumuman.tanggal)}$infoJam.',
       );
       await _muatAntrean();
     } catch (_) {

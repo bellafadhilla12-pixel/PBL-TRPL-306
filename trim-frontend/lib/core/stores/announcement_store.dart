@@ -141,32 +141,6 @@ class AnnouncementStore {
   static final ValueNotifier<List<AnnouncementData>> jadwalPengurus =
       ValueNotifier<List<AnnouncementData>>(<AnnouncementData>[]);
 
-  // Jam pencairan hanya tersedia selama proses aplikasi masih berjalan.
-  // ID diperoleh dari respons POST, bukan dari tanggal atau urutan jadwal.
-  static final Map<int, List<String>> _jamPencairan = {};
-
-  static AnnouncementData _dataPengurus(AnnouncementData data) {
-    // Jam pencairan yang diisi pengurus hanya hidup selama aplikasi berjalan;
-    // skema backend tidak menyimpan jam untuk pencairan.
-    final jam = _jamPencairan[data.id];
-    if (data.isTimbangan || jam == null) return data;
-
-    return AnnouncementData(
-      id: data.id,
-      jenis: data.jenis,
-      tanggal: data.tanggal,
-      mulai: jam[0],
-      selesai: jam[1],
-      kuota: data.kuota,
-      terdaftar: data.terdaftar,
-      tersedia: data.tersedia,
-      sudahMengajukan: data.sudahMengajukan,
-      batasPendaftaran: data.batasPendaftaran,
-      statusJadwal: data.statusJadwal,
-      diterbitkanPada: data.diterbitkanPada,
-    );
-  }
-
   /// Muat jadwal aktif untuk halaman pengurus.
   ///
   /// Tidak lagi menutup jadwal otomatis: penutupan sesi harus berupa aksi
@@ -178,8 +152,7 @@ class AnnouncementStore {
     jadwalPengurus.value = List<AnnouncementData>.unmodifiable(
       res.dataList
           .map(AnnouncementData.fromJson)
-          .where((data) => data.statusJadwal == 'aktif')
-          .map(_dataPengurus),
+          .where((data) => data.statusJadwal == 'aktif'),
     );
     return null;
   }
@@ -192,7 +165,6 @@ class AnnouncementStore {
     final res = await ApiClient.hapusJadwal(announcement.jenis, id);
     if (!res.isSuccess) return res.firstError;
 
-    if (!announcement.isTimbangan) _jamPencairan.remove(id);
     jadwalPengurus.value = List<AnnouncementData>.unmodifiable(
       jadwalPengurus.value.where(
         (data) => data.jenis != announcement.jenis || data.id != id,
@@ -260,15 +232,12 @@ class AnnouncementStore {
       final created = AnnouncementData.fromJson(payload);
       final id = created.id;
       if (id != null) {
-        if (!announcement.isTimbangan && announcement.mulai.isNotEmpty) {
-          _jamPencairan[id] = [announcement.mulai, announcement.selesai];
-        }
         // Tampilkan hasil POST segera, termasuk jika refresh berikutnya gagal.
         jadwalPengurus.value = List<AnnouncementData>.unmodifiable([
           ...jadwalPengurus.value.where(
             (data) => data.jenis != created.jenis || data.id != id,
           ),
-          _dataPengurus(created),
+          created,
         ]);
       }
     }
